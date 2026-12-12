@@ -38,8 +38,8 @@ type Status struct {
 }
 
 // Watchdog decides whether to alarm, using only counters reported by the
-// browser. A counter "advances" when it changes at all: a reconnect resets
-// framesDecoded to zero, and that still means new frames are arriving.
+// browser. A counter advances only when it goes up. A reconnect resets the
+// counters to zero, which is not progress; counting up again from there is.
 //
 // It's not safe for concurrent use; Monitor holds a lock around it.
 type Watchdog struct {
@@ -68,17 +68,14 @@ func NewWatchdog(now time.Time, stall, grace time.Duration, expectAudio bool) *W
 // Observe records a stats post from the browser.
 func (w *Watchdog) Observe(now time.Time, s Stats) {
 	w.lastPost = now
-	if s.FramesDecoded != w.frames {
-		w.frames = s.FramesDecoded
+	if s.FramesDecoded > w.frames {
 		w.lastVideo = now
-		if s.FramesDecoded > 0 {
-			w.armed = true // the stream works; any later loss is real
-		}
+		w.armed = true // the stream works; any later loss is real
 	}
-	if s.AudioPackets != w.audioPkts {
-		w.audioPkts = s.AudioPackets
+	if s.AudioPackets > w.audioPkts {
 		w.lastAudio = now
 	}
+	w.frames, w.audioPkts = s.FramesDecoded, s.AudioPackets
 }
 
 // Silence mutes the tone until the stream recovers. It returns false if

@@ -103,6 +103,23 @@ func TestReconnectResetCountsAsAdvance(t *testing.T) {
 	expect(t, w, 25, StateOK)
 }
 
+func TestResetToZeroIsNotProgress(t *testing.T) {
+	// Found in the browser test: the page reconnects 5 s into an outage,
+	// the counters drop to zero and stay there. That must not restart the
+	// stall timer, or the alarm comes 15 s late.
+	w := NewWatchdog(t0, stall, grace, true)
+	var c counters
+	c.feed(w, 1, 10)
+	for s := 11.0; s <= 21; s++ {
+		var st Stats
+		if s < 15 {
+			st = Stats{FramesDecoded: c.frames, AudioPackets: c.audio}
+		}
+		w.Observe(at(s), st)
+	}
+	expect(t, w, 20.5, StateAlarm, ReasonNoVideo, ReasonNoAudio)
+}
+
 func TestSilenceUntilRecovery(t *testing.T) {
 	w := NewWatchdog(t0, stall, grace, true)
 	var c counters

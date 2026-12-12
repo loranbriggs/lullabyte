@@ -105,6 +105,7 @@ Logs live in RAM only and are lost on reboot.
 
 ```
 make test          # Go vet + unit tests, web UI smoke test (node), install.sh tests
+make e2e           # the UI in headless Chromium against the real monitor, MediaMTX and a test camera
 make build         # build/lullabyte for this machine
 ```
 

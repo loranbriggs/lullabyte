@@ -11,6 +11,7 @@ Lullabyte is a self-hosted, LAN-only baby monitor built from two Raspberry Pi 3B
 Go may not be on PATH. The Makefile falls back to `~/.local/go/bin/go`.
 
 - `make test`: `go vet`, `go test -race ./...`, the web UI smoke test (`node web/app_test.mjs`), and `deploy/install_test.sh`
+- `make e2e`: `web/e2e_test.mjs` drives the UI in headless Chromium (`CHROME=` to override) against the real monitor, MediaMTX and a test-pattern camera; checks playback, stale badge, alarm timing, Silence, recovery and the backup beep, and saves screenshots. Run it after any UI or watchdog change.
 - Single Go test: `go test ./internal/monitor -run TestSilenceUntilRecovery -v`
 - `make build` (host binary to `build/lullabyte`), `make arm64` (Pi binary)
 - `make deploy ROLE=camera|monitor HOST=<host>.local [VIDEO=<by-id path>] [AUDIO=<ALSA card>|none] [CAMERA_HOST=] [EXPECT_AUDIO=no]`
@@ -23,7 +24,7 @@ One Go binary with two roles (`cmd/lullabyte`). It uses the standard library onl
 
 - **Camera** (`internal/camera`): `Supervisor` runs ffmpeg (`BuildArgs`) publishing RTSP to a local MediaMTX, which runs as its own systemd unit with the static `deploy/mediamtx.yml`. ffmpeg is restarted on a stalled `-progress` frame counter or on exit, and falls back to video-only while the mic is missing. The camera has no HTTP API.
 - **Monitor** (`internal/monitor`): the browser plays WHEP straight from the camera's MediaMTX and POSTs `getStats()` counters every second to `/api/stats`. `Monitor` feeds them to `Watchdog` (the alarm state machine) and `Screen` (backlight logic). A 250 ms ticker re-evaluates so the alarm fires even when posts stop. Every API response is the `View` the UI renders.
-- **Detection is end to end.** The alarm depends only on browser stats: missing posts, stalled `framesDecoded`, or stalled audio `packetsReceived`. Never use `totalSamplesReceived`, because it counts concealment samples. Any counter *change* counts as progress, since reconnects reset counters to zero. The tone is `aplay` fed a WAV generated in `tone.go`, so it works even if Chromium is dead.
+- **Detection is end to end.** The alarm depends only on browser stats: missing posts, stalled `framesDecoded`, or stalled audio `packetsReceived`. Never use `totalSamplesReceived`, because it counts concealment samples. Only an *increase* counts as progress: a reconnect resets counters to zero, and treating that as progress delays the alarm (caught by `make e2e`). The tone is `aplay` fed a WAV generated in `tone.go`, so it works even if Chromium is dead.
 - **Devices are pinned at deploy time** by `install.sh`, using `VIDEO=`/`AUDIO=` if passed, otherwise keeping the existing value, otherwise auto-picking a single candidate, and otherwise failing with a list. At runtime nothing is auto-detected. Never hard-code camera models.
 - **Config** is `/etc/lullabyte/lullabyte.env` (`KEY=value`, `#` comments only at line start), read by Go with `LULLABYTE_*` env overrides. `deploy/lullabyte.env` is the template listing every key. Don't add a TOML/YAML dependency.
 - **Read-only root** via raspi-config's overlay filesystem. `install.sh` refuses to run while it's active. Logs are volatile, and the Chromium profile is on tmpfs.

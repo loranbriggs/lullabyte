@@ -17,8 +17,10 @@ let pc = null;
 let session = null;          // WHEP resource URL, for DELETE
 let retryMs = 1000;
 let reconnectTimer = null;
-let lastFrames = -1;
-let lastFrameAt = performance.now();
+let lastFrames = 0;           // framesDecoded at the last post
+let lastProgressAt = performance.now(); // when framesDecoded last went up
+let everFlowed = false;      // a picture has been shown at least once
+let connectStartedAt = 0;
 let view = null;             // last state from the server
 let serverDownSince = null;
 let posting = false;
@@ -84,7 +86,7 @@ function scheduleReconnect(why) {
 
 async function connect() {
   teardown();
-  lastFrameAt = performance.now();
+  connectStartedAt = performance.now();
   const conn = new RTCPeerConnection({ iceServers: [] });
   pc = conn;
   conn.addTransceiver('video', { direction: 'recvonly' });
@@ -92,12 +94,15 @@ async function connect() {
   const stream = new MediaStream();
   conn.ontrack = (e) => {
     stream.addTrack(e.track);
-    video.srcObject = stream;
+    // Set the source once: re-setting it for the second track would abort
+    // the first play().
+    if (video.srcObject !== stream) video.srcObject = stream;
     if (e.track.kind === 'audio') attachAnalyser(stream);
-    video.play().catch(() => {
+    video.play().catch((err) => {
+      if (err.name !== 'NotAllowedError') return; // e.g. superseded by a newer play()
       // Only outside the kiosk (no autoplay flag): play muted until a touch.
       video.muted = true;
-      video.play().catch((err) => console.warn('play', err));
+      video.play().catch((e2) => console.warn('play', e2));
     });
   };
   conn.onconnectionstatechange = () => {
@@ -146,13 +151,18 @@ async function tick() {
   try {
     const s = await readStats();
     const now = performance.now();
-    if (s.frames_decoded !== lastFrames) {
-      lastFrames = s.frames_decoded;
-      lastFrameAt = now;
-      if (s.frames_decoded > 0) retryMs = 1000;
+    // Only an increase is progress: a reconnect resets the counter to zero.
+    if (s.frames_decoded > lastFrames) {
+      lastProgressAt = now;
+      everFlowed = true;
+      retryMs = 1000;
     }
-    const staleMs = now - lastFrameAt;
-    if (staleMs > STALE_RECONNECT_MS && pc) scheduleReconnect('no frames for ' + Math.round(staleMs / 1000) + 's');
+    lastFrames = s.frames_decoded;
+    const staleMs = now - lastProgressAt;
+    // Give each new connection time to start before judging it.
+    if (pc && staleMs > STALE_RECONNECT_MS && now - connectStartedAt > STALE_RECONNECT_MS) {
+      scheduleReconnect('no frames for ' + Math.round(staleMs / 1000) + 's');
+    }
 
     s.level_dbfs = Number.isFinite(peakDb) ? Math.round(peakDb * 10) / 10 : null;
     peakDb = -Infinity;
@@ -176,19 +186,21 @@ function setClass(name, on) { body.classList.toggle(name, !!on); }
 function render(staleMs) {
   const serverDown = serverDownSince !== null && performance.now() - serverDownSince > cfg.stall_seconds * 1000;
   const state = view ? view.state : 'ok';
-  const flowing = staleMs < STALE_BADGE_MS && lastFrames > 0;
+  const flowing = everFlowed && staleMs < STALE_BADGE_MS;
+  // Once a picture has been shown, anything but fresh frames is stale: the
+  // <video> keeps showing the last frame, even during a reconnect.
 
   setClass('noserver', serverDown);
   setClass('alarm', state === 'alarm');
-  setClass('silenced', state === 'alarm-silenced');
+  setClass('silenced', state === 'alarm-silenced' || (serverDown && backupSilenced));
   setClass('starting', view && view.starting && !flowing);
-  setClass('stale', !flowing && lastFrames > 0);
+  setClass('stale', everFlowed && !flowing);
   // Keep the shield up briefly after a waking touch, until the finger lifts.
   setClass('sleeping', (view && !view.screen_on) || performance.now() < shieldUntil);
 
   let badge = '';
   if (serverDown) badge = 'Monitor service not responding';
-  else if (!flowing && lastFrames > 0) badge = 'No new picture for ' + Math.round(staleMs / 1000) + ' s';
+  else if (everFlowed && !flowing) badge = 'No new picture for ' + Math.round(staleMs / 1000) + ' s';
   else if (!flowing) badge = 'Connecting…';
   $('status').textContent = badge;
 
@@ -208,7 +220,10 @@ function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 // If the Go server itself is gone, nothing plays the ALSA tone. Beep from the
 // page as a backup.
 let backupOsc = null;
+let backupSilenced = false;  // Silence pressed while the server was down
 function backupAlarm(on) {
+  if (!on) backupSilenced = false; // next outage beeps again
+  on = on && !backupSilenced;
   if (on && !backupOsc && audioCtx) {
     backupOsc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -231,7 +246,7 @@ function backupAlarm(on) {
 async function call(path, payload) {
   try {
     const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}) });
-    if (res.ok) { view = await res.json(); render(performance.now() - lastFrameAt); }
+    if (res.ok) { view = await res.json(); render(performance.now() - lastProgressAt); }
   } catch (e) { console.warn(path, e); }
 }
 
@@ -243,7 +258,7 @@ function setupControls() {
       e.preventDefault();
       e.stopPropagation();
       shieldUntil = performance.now() + 600;
-      setTimeout(() => render(performance.now() - lastFrameAt), 650);
+      setTimeout(() => render(performance.now() - lastProgressAt), 650);
     }
     // Outside the kiosk, browsers need a touch before sound can play.
     if (audioCtx) audioCtx.resume();
@@ -251,7 +266,16 @@ function setupControls() {
     call('/api/wake');
   }, true);
 
-  $('silence').addEventListener('click', () => call('/api/silence'));
+  $('silence').addEventListener('click', () => {
+    if (body.classList.contains('noserver')) {
+      // The server can't hear us; silence the page's own backup beep.
+      backupSilenced = true;
+      backupAlarm(true);
+      setClass('silenced', true);
+      return;
+    }
+    call('/api/silence');
+  });
   const step = (d) => () => {
     const cur = view && view.volume >= 0 ? view.volume : 50;
     call('/api/volume', { volume: Math.max(0, Math.min(100, cur + d)) });

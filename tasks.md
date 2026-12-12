@@ -12,10 +12,11 @@ What was verified without hardware:
 - `deploy/install_test.sh`: device pinning and env-file editing.
 - Real MediaMTX v1.21.4 with our `mediamtx.yml`, fed by `lullabyte camera` using an ffmpeg test pattern and libx264: stream online with H264 + Opus; ffmpeg restarted after killing MediaMTX and after killing ffmpeg.
 - `lullabyte monitor` over HTTP: alarm after the stall time, silence, recovery.
+- **The UI in real headless Chromium** (`make e2e`, 20 checks): WHEP playback with sound, level meter, stale badge, reconnect, alarm 10 s after the stream dies, Silence, automatic recovery, and the page's backup beep when the Go service dies. This found and fixed two bugs: the video ended up muted (two tracks aborting each other's `play()`), and the alarm came about 18 s late (a counter reset to zero counted as progress).
 - `make arm64` builds; MediaMTX arm64 download and checksum check works; `make -n deploy` output reviewed.
 
 Not verified yet (first things to watch on hardware):
-- The web UI in a real Chromium (downloading Chrome here was blocked): WHEP playback, autoplay with sound, WebAudio meter.
+- The UI on the Pi's Chromium and touch screen (it's verified in desktop headless Chromium): performance, touch, the cage kiosk.
 - `h264_v4l2m2m`, `-ts mono2abs`, and the exposure controls on the real camera.
 - `install.sh` end to end, the cage kiosk unit, `asound.conf` dmix, the backlight udev rule, and the default names `Headphones`/`PCM`.
 
@@ -52,7 +53,7 @@ Not verified yet (first things to watch on hardware):
 - [x] UI: WebAudio level meter
 - [x] Kiosk systemd unit (cage + Chromium flags from the plan), same user as `lullabyte-monitor`
 - [x] `make deploy ROLE=monitor` and the `install.sh` monitor part: apt deps, dmix default, backlight udev rule, units
-- [ ] [HW] Try the UI in desktop Chrome first: `make dev-camera` + `make dev-monitor`, open http://127.0.0.1:18080 (can be done on the laptop without the Pis)
+- [x] UI verified in desktop headless Chromium against real services (`make e2e`)
 - [ ] [HW] Boot the monitor with the camera running: video and audio play with no interaction
 
 ## M3: Watchdog and alarm

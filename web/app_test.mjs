@@ -113,8 +113,20 @@ await step('connects over WHEP on start', async () => {
 });
 
 const pc = pcs[0];
+// Real Chromium aborts the first play() when the second track arrives; that
+// must not be mistaken for an autoplay refusal (which mutes the video).
+let plays = 0;
+video.play = () => (++plays === 1
+  ? Promise.reject(Object.assign(new Error('interrupted'), { name: 'AbortError' }))
+  : Promise.resolve());
 pc.ontrack({ track: { kind: 'video' } });
+const firstSrc = video.srcObject;
 pc.ontrack({ track: { kind: 'audio' } });
+await flush();
+await step('tracks share one source and an aborted play() does not mute', async () => {
+  assert.equal(video.srcObject, firstSrc, 'srcObject set once');
+  assert.equal(video.muted, false);
+});
 
 await step('posts stats every second while streaming', async () => {
   for (let i = 0; i < 3; i++) { frames += 15; audioPkts += 50; await advance(1000); }
@@ -185,6 +197,11 @@ await step('backup alarm when the Go server is gone', async () => {
   await advance(3000);
   assert.ok(classes.has('noserver'));
   assert.ok(ctx.oscStarted, 'page beeps itself');
+  els.silence.listeners.click();
+  assert.ok(!ctx.oscStarted, 'Silence stops the backup beep');
+  assert.ok(classes.has('silenced'));
+  await advance(1000);
+  assert.ok(!ctx.oscStarted, 'stays silent while the server is still down');
   serverUp = true;
   await advance(1000);
   assert.ok(!classes.has('noserver'));

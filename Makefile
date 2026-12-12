@@ -1,6 +1,7 @@
 # Lullabyte build and deploy.
 #
 #   make test                                    vet + unit tests
+#   make e2e                                     UI in headless Chromium against real services
 #   make build                                   binary for this machine (build/lullabyte)
 #   make deploy ROLE=camera HOST=lullabyte-cam.local [VIDEO=...] [AUDIO=...]
 #   make deploy ROLE=monitor HOST=lullabyte-monitor.local [CAMERA_HOST=...] [EXPECT_AUDIO=no]
@@ -17,7 +18,7 @@ MEDIAMTX_HOST := $(CACHE)/mediamtx-$(MEDIAMTX_VERSION)-linux-amd64/mediamtx
 STAGE := build/stage-$(ROLE)
 REMOTE_DIR := /tmp/lullabyte-deploy
 
-.PHONY: build arm64 test deploy dev-camera dev-monitor clean
+.PHONY: build arm64 test e2e deploy dev-camera dev-monitor clean
 
 build:
 	$(GO) build -ldflags '$(LDFLAGS)' -o build/lullabyte ./cmd/lullabyte
@@ -31,6 +32,9 @@ test:
 	@if command -v node >/dev/null; then node web/app_test.mjs; else echo "node not found: skipping web/app_test.mjs"; fi
 	bash -n deploy/install.sh deploy/kiosk.sh
 	bash deploy/install_test.sh
+
+e2e: build $(MEDIAMTX_HOST)
+	node web/e2e_test.mjs
 
 # Download and verify a MediaMTX release (arch in the target name).
 $(CACHE)/mediamtx-$(MEDIAMTX_VERSION)-linux-%/mediamtx:
