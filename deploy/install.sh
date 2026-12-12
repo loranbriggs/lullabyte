@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+# Lullabyte installer. `make deploy` copies this folder to the Pi and runs it.
+# Safe to rerun.
+#
+#   sudo [VIDEO=<by-id path>] [AUDIO=<ALSA card>|none] ./install.sh camera
+#   sudo [CAMERA_HOST=<host>] [EXPECT_AUDIO=yes|no] ./install.sh monitor
+set -euo pipefail
+
+ROLE=${1:-}
+DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# Overridable only so install_test.sh can run the helpers.
+ENV_FILE=${ENV_FILE:-/etc/lullabyte/lullabyte.env}
+BIN=${BIN:-/usr/local/bin}
+ASOUND=${ASOUND:-/proc/asound}
+VIDEO=${VIDEO:-}
+AUDIO=${AUDIO:-}
+CAMERA_HOST=${CAMERA_HOST:-}
+EXPECT_AUDIO=${EXPECT_AUDIO:-}
+
+say() { printf '\n==> %s\n' "$*"; }
+warn() { printf 'WARNING: %s\n' "$*" >&2; }
+die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+
+# ---- env file helpers ----
+get_env() {
+  [[ -f $ENV_FILE ]] || return 0
+  sed -n "s/^$1=//p" "$ENV_FILE" | tail -n1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
+
+set_env() {
+  local key=$1 val=$2 esc
+  if grep -q "^$key=" "$ENV_FILE"; then
+    esc=$(printf '%s' "$val" | sed 's/[|&\\]/\\&/g')
+    sed -i "s|^$key=.*|$key=$esc|" "$ENV_FILE"
+  else
+    printf '%s=%s\n' "$key" "$val" >>"$ENV_FILE"
+  fi
+}
+
+# install_unit <file> <name>: copy a unit, filling in the kiosk user.
+install_unit() {
+  sed "s/@USER@/${KIOSK_USER:-root}/g" "$DIR/systemd/$1" >"/etc/systemd/system/$1"
+  chmod 0644 "/etc/systemd/system/$1"
+}
+
+# pin <video|audio> <passed value> <env key>: see Deploy in plan.md.
+pin() {
+  local kind=$1 passed=$2 key=$3 upper current picked
+  upper=${kind^^}
+  current=$(get_env "$key")
+  if [[ -n $passed ]]; then
+    if [[ $kind == video && ! -e $passed ]] ||
+      [[ $kind == audio && $passed != none && ! -e $ASOUND/$passed ]]; then
+      printf '\n%s=%s is not on this Pi. Plugged in now:\n\n' "$upper" "$passed" >&2
+      "$BIN/lullabyte" devices >&2
+      return 1
+    fi
+    set_env "$key" "$passed"
+    echo "Pinned $kind: $passed"
+  elif [[ -n $current ]]; then
+    echo "Keeping $kind: $current (pass $upper= to change)"
+    if [[ $kind == video && ! -e $current ]] ||
+      [[ $kind == audio && $current != none && ! -e $ASOUND/$current ]]; then
+      warn "$current is not plugged in right now"
+    fi
+  elif picked=$("$BIN/lullabyte" devices --pick "$kind"); then
+    set_env "$key" "$picked"
+    echo "Only one $kind device found; pinned $picked"
+  else
+    echo >&2
+    return 1
+  fi
+}
+
+main() {
+  # ---- checks ----
+  [[ $ROLE == camera || $ROLE == monitor ]] || die "usage: install.sh camera|monitor"
+  [[ $EUID -eq 0 ]] || die "run as root (sudo)"
+  if [[ $(findmnt -n -o FSTYPE /) == overlay ]]; then
+    die "Read-only mode (overlay filesystem) is on, so nothing would stick.
+  Turn it off first (sudo raspi-config > Performance Options > Overlay File System), reboot, and redeploy."
+  fi
+  [[ $(uname -m) == aarch64 ]] || die "expected 64-bit Raspberry Pi OS (aarch64), got $(uname -m)"
+
+  say "Installing lullabyte ($ROLE)"
+  install -m 0755 "$DIR/lullabyte" "$BIN/lullabyte"
+  install -d -m 0755 /etc/lullabyte
+  if [[ ! -f $ENV_FILE ]]; then
+    install -m 0644 "$DIR/lullabyte.env" "$ENV_FILE"
+    echo "Created $ENV_FILE"
+  fi
+
+  # ---- packages ----
+  say "Installing packages (this takes a while the first time)"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  if [[ $ROLE == camera ]]; then
+    apt-get install -y -q --no-install-recommends ffmpeg v4l-utils alsa-utils
+  else
+    CHROMIUM=chromium
+    apt-cache show chromium >/dev/null 2>&1 || CHROMIUM=chromium-browser
+    apt-get install -y -q "$CHROMIUM" cage alsa-utils
+  fi
+
+  # ---- system settings (both roles) ----
+  say "System settings"
+  install -D -m 0644 "$DIR/system/journald.conf" /etc/systemd/journald.conf.d/lullabyte.conf
+  install -D -m 0644 "$DIR/system/watchdog.conf" /etc/systemd/system.conf.d/lullabyte-watchdog.conf
+  echo "journald: RAM only, 32M max. Hardware watchdog: 15 s."
+  if [[ -d /etc/NetworkManager/conf.d ]]; then
+    install -m 0644 "$DIR/system/wifi-powersave.conf" /etc/NetworkManager/conf.d/lullabyte-wifi-powersave.conf
+    echo "Wi-Fi power saving: off (applies from next reconnect/reboot)"
+  else
+    warn "NetworkManager not found; Wi-Fi power saving left as is"
+  fi
+  command -v iw >/dev/null && iw dev wlan0 set power_save off 2>/dev/null || true
+  systemctl daemon-reexec
+  systemctl restart systemd-journald
+
+  # ---- camera ----
+  if [[ $ROLE == camera ]]; then
+    say "Camera devices"
+    failed=0
+    pin video "$VIDEO" LULLABYTE_VIDEO_DEVICE || failed=1
+    pin audio "$AUDIO" LULLABYTE_AUDIO_DEVICE || failed=1
+    if ((failed)); then
+      die "Couldn't pin the devices above. Rerun make deploy with VIDEO=... and/or AUDIO=...
+  Example: make deploy ROLE=camera HOST=$(hostname).local VIDEO=/dev/v4l/by-id/<name>-video-index0 AUDIO=<card>"
+    fi
+
+    say "MediaMTX"
+    install -m 0755 "$DIR/mediamtx" "$BIN/mediamtx"
+    install -m 0644 "$DIR/mediamtx.yml" /etc/lullabyte/mediamtx.yml
+    "$BIN/mediamtx" --version 2>/dev/null || true
+
+    id lullabyte >/dev/null 2>&1 ||
+      useradd --system --no-create-home --shell /usr/sbin/nologin --groups video,audio lullabyte
+
+    install_unit mediamtx.service
+    install_unit lullabyte-camera.service
+    UNITS=(mediamtx.service lullabyte-camera.service)
+  fi
+
+  # ---- monitor ----
+  if [[ $ROLE == monitor ]]; then
+    KIOSK_USER=${SUDO_USER:-}
+    [[ -n $KIOSK_USER && $KIOSK_USER != root ]] || KIOSK_USER=$(id -nu 1000 2>/dev/null) ||
+      die "can't find the Pi's login user; run with sudo from that user"
+    say "Monitor (kiosk user: $KIOSK_USER)"
+    [[ -n $CAMERA_HOST ]] && set_env LULLABYTE_CAMERA_HOST "$CAMERA_HOST" && echo "Camera host: $CAMERA_HOST"
+    [[ -n $EXPECT_AUDIO ]] && set_env LULLABYTE_EXPECT_AUDIO "$EXPECT_AUDIO" && echo "Expect audio: $EXPECT_AUDIO"
+
+    for g in video audio render input; do
+      getent group "$g" >/dev/null && usermod -aG "$g" "$KIOSK_USER"
+    done
+    install -D -m 0755 "$DIR/kiosk.sh" /usr/local/lib/lullabyte/kiosk.sh
+
+    CARD=$(get_env LULLABYTE_MIXER_CARD)
+    CARD=${CARD:-Headphones}
+    if [[ -f /etc/asound.conf ]] && ! grep -q Lullabyte /etc/asound.conf; then
+      cp /etc/asound.conf /etc/asound.conf.before-lullabyte
+      echo "Saved the old /etc/asound.conf as /etc/asound.conf.before-lullabyte"
+    fi
+    sed "s/@CARD@/$CARD/g" "$DIR/system/asound.conf" >/etc/asound.conf
+    [[ -e /proc/asound/$CARD ]] || warn "ALSA card '$CARD' not found. Cards: $(tr '\n' ' ' </proc/asound/cards)"
+
+    install -m 0644 "$DIR/system/90-lullabyte-backlight.rules" /etc/udev/rules.d/
+    udevadm control --reload
+    udevadm trigger --subsystem-match=backlight --action=add
+    if ! ls /sys/class/backlight/* >/dev/null 2>&1; then
+      warn "no backlight found: is the 7\" display connected? Screen sleep won't work without it."
+    fi
+
+    # The kiosk takes over tty1.
+    systemctl disable getty@tty1.service 2>/dev/null || true
+    install_unit lullabyte-monitor.service
+    install_unit lullabyte-kiosk.service
+    UNITS=(lullabyte-monitor.service lullabyte-kiosk.service)
+  fi
+
+  # ---- start ----
+  say "Starting services"
+  systemctl daemon-reload
+  systemctl enable "${UNITS[@]}"
+  systemctl restart "${UNITS[@]}"
+  sleep 3
+  systemctl --no-pager --lines=0 status "${UNITS[@]}" || true
+
+  say "Done"
+  if [[ $ROLE == camera ]]; then
+    echo "Check the stream from a laptop: http://$(hostname).local:8889/nursery"
+    echo "Logs: journalctl -u lullabyte-camera -u mediamtx -f"
+  else
+    echo "The kiosk should be showing the camera now."
+    echo "Logs: journalctl -u lullabyte-monitor -u lullabyte-kiosk -f"
+  fi
+  echo "When everything works, turn on read-only mode (see README)."
+}
+
+# Run unless sourced by install_test.sh.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  main "$@"
+fi

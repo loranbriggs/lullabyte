@@ -1,0 +1,16 @@
+[Unit]
+Description=Lullabyte camera (capture, encode, publish)
+After=mediamtx.service
+Wants=mediamtx.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/bin/lullabyte camera
+User=lullabyte
+Group=lullabyte
+SupplementaryGroups=video audio
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

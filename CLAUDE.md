@@ -1,0 +1,36 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project status
+
+Lullabyte is a self-hosted, LAN-only baby monitor built from two Raspberry Pi 3B boards. `plan.md` holds the design and `tasks.md` the milestone checklist, including a "Where we are" section on what has and hasn't been verified. The software is written and unit-tested on a laptop. The remaining tasks are `[HW]` checks that need a human with the Pis; `docs/spike.md` is the runbook for them. Never mark a `[HW]` task done yourself.
+
+## Commands
+
+Go may not be on PATH. The Makefile falls back to `~/.local/go/bin/go`.
+
+- `make test`: `go vet`, `go test -race ./...`, the web UI smoke test (`node web/app_test.mjs`), and `deploy/install_test.sh`
+- Single Go test: `go test ./internal/monitor -run TestSilenceUntilRecovery -v`
+- `make build` (host binary to `build/lullabyte`), `make arm64` (Pi binary)
+- `make deploy ROLE=camera|monitor HOST=<host>.local [VIDEO=<by-id path>] [AUDIO=<ALSA card>|none] [CAMERA_HOST=] [EXPECT_AUDIO=no]`
+- Laptop end to end: `make dev-camera` (MediaMTX + ffmpeg test pattern) and `make dev-monitor` (UI on http://127.0.0.1:18080, alarm silent unless `ALARM_DEVICE=default`)
+- On the Pis: `lullabyte camera|monitor|devices [--pick video|audio]|version`
+
+## Architecture (big picture)
+
+One Go binary with two roles (`cmd/lullabyte`). It uses the standard library only. The web UI (`web/`) is vanilla JS with no build step, embedded via `go:embed`.
+
+- **Camera** (`internal/camera`): `Supervisor` runs ffmpeg (`BuildArgs`) publishing RTSP to a local MediaMTX, which runs as its own systemd unit with the static `deploy/mediamtx.yml`. ffmpeg is restarted on a stalled `-progress` frame counter or on exit, and falls back to video-only while the mic is missing. The camera has no HTTP API.
+- **Monitor** (`internal/monitor`): the browser plays WHEP straight from the camera's MediaMTX and POSTs `getStats()` counters every second to `/api/stats`. `Monitor` feeds them to `Watchdog` (the alarm state machine) and `Screen` (backlight logic). A 250 ms ticker re-evaluates so the alarm fires even when posts stop. Every API response is the `View` the UI renders.
+- **Detection is end to end.** The alarm depends only on browser stats: missing posts, stalled `framesDecoded`, or stalled audio `packetsReceived`. Never use `totalSamplesReceived`, because it counts concealment samples. Any counter *change* counts as progress, since reconnects reset counters to zero. The tone is `aplay` fed a WAV generated in `tone.go`, so it works even if Chromium is dead.
+- **Devices are pinned at deploy time** by `install.sh`, using `VIDEO=`/`AUDIO=` if passed, otherwise keeping the existing value, otherwise auto-picking a single candidate, and otherwise failing with a list. At runtime nothing is auto-detected. Never hard-code camera models.
+- **Config** is `/etc/lullabyte/lullabyte.env` (`KEY=value`, `#` comments only at line start), read by Go with `LULLABYTE_*` env overrides. `deploy/lullabyte.env` is the template listing every key. Don't add a TOML/YAML dependency.
+- **Read-only root** via raspi-config's overlay filesystem. `install.sh` refuses to run while it's active. Logs are volatile, and the Chromium profile is on tmpfs.
+
+## Design rules that are easy to violate
+
+- **Never fail silently.** Show a stale indicator as soon as frames stop. Every upstream failure must end in an alarm.
+- The alarm enforces a minimum volume, and there's a startup grace period that ends early once frames arrive.
+- Run the kiosk and `lullabyte monitor` as the same user, so they share ALSA dmix.
+- Keep scope tight. `plan.md` lists the v1 non-goals and Post-v1 items. Don't add them back.

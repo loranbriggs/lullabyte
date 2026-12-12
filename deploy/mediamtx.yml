@@ -1,0 +1,54 @@
+# MediaMTX config for the Lullabyte camera. Installed to /etc/lullabyte/mediamtx.yml.
+# Only what we use is enabled: RTSP for ffmpeg to publish locally, WebRTC (WHEP)
+# for viewers. Written against the version in MEDIAMTX_VERSION; check the
+# upstream default mediamtx.yml when bumping it.
+
+logLevel: info
+logDestinations: [stdout]
+
+readTimeout: 10s
+writeTimeout: 10s
+
+# Only this Pi may publish; anyone on the LAN may watch.
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: publish
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: read
+
+api: false
+metrics: false
+pprof: false
+playback: false
+rtmp: false
+hls: false
+srt: false
+moq: false
+
+# ffmpeg publishes here over TCP on loopback.
+rtsp: true
+rtspTransports: [tcp]
+rtspEncryption: "no"
+rtspAddress: 127.0.0.1:8554
+
+# Viewers: http://<camera>:8889/nursery (built-in player) or /nursery/whep.
+# Media flows over UDP 8189.
+webrtc: true
+webrtcAddress: :8889
+webrtcEncryption: false
+webrtcAllowOrigins: ["*"]
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: ""
+webrtcIPsFromInterfaces: true
+webrtcICEServers2: []
+
+paths:
+  nursery:
+    source: publisher

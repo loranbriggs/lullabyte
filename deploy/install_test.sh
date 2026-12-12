@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Tests for install.sh's env-file helpers and device pinning. Runs anywhere
+# (no Pi, no root): it sources install.sh with temp paths and a fake lullabyte.
+set -euo pipefail
+
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/bin" "$T/asound/C925e" "$T/dev"
+touch "$T/dev/elp-video-index0" "$T/dev/c925e-video-index0"
+
+# Fake `lullabyte devices [--pick kind]`: FAKE_VIDEO / FAKE_AUDIO hold the
+# single candidate, or are empty to simulate "several found".
+cat >"$T/bin/lullabyte" <<'EOF'
+#!/usr/bin/env bash
+if [[ ${2:-} == --pick ]]; then
+  v=FAKE_${3^^}
+  if [[ -n ${!v:-} ]]; then echo "${!v}"; exit 0; fi
+  echo "Several $3 devices found. Rerun with ${3^^}=<one of these>:" >&2; exit 2
+fi
+echo "Cameras: (fake list)"
+EOF
+chmod +x "$T/bin/lullabyte"
+
+export ENV_FILE=$T/lullabyte.env BIN=$T/bin ASOUND=$T/asound
+# shellcheck source=install.sh
+source "$(dirname "$0")/install.sh"
+set +e # pin returns 1 on purpose in some cases
+
+fails=0
+check() { # check <description> <got> <want>
+  if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
+}
+quiet() { "$@" >/dev/null 2>&1; }
+
+cp "$(dirname "$0")/lullabyte.env" "$ENV_FILE"
+
+# Fresh install, exactly one candidate each: auto-pinned.
+FAKE_VIDEO=$T/dev/elp-video-index0 FAKE_AUDIO=C925e quiet pin video "" LULLABYTE_VIDEO_DEVICE
+check "auto-pin single camera" "$(get_env LULLABYTE_VIDEO_DEVICE)" "$T/dev/elp-video-index0"
+FAKE_AUDIO=C925e quiet pin audio "" LULLABYTE_AUDIO_DEVICE
+check "auto-pin single mic" "$(get_env LULLABYTE_AUDIO_DEVICE)" "C925e"
+
+# Redeploy with nothing passed: kept, even if detection would now differ.
+FAKE_VIDEO=$T/dev/c925e-video-index0 quiet pin video "" LULLABYTE_VIDEO_DEVICE
+check "redeploy keeps pinned camera" "$(get_env LULLABYTE_VIDEO_DEVICE)" "$T/dev/elp-video-index0"
+
+# Passing VIDEO= replaces it.
+quiet pin video "$T/dev/c925e-video-index0" LULLABYTE_VIDEO_DEVICE
+check "VIDEO= replaces" "$(get_env LULLABYTE_VIDEO_DEVICE)" "$T/dev/c925e-video-index0"
+
+# A typo fails and leaves the old value.
+quiet pin video "$T/dev/typo" LULLABYTE_VIDEO_DEVICE
+check "bad VIDEO= fails" "$?" "1"
+check "bad VIDEO= keeps old value" "$(get_env LULLABYTE_VIDEO_DEVICE)" "$T/dev/c925e-video-index0"
+quiet pin audio "NoSuchCard" LULLABYTE_AUDIO_DEVICE
+check "bad AUDIO= fails" "$?" "1"
+
+# AUDIO=none is always accepted.
+quiet pin audio none LULLABYTE_AUDIO_DEVICE
+check "AUDIO=none" "$(get_env LULLABYTE_AUDIO_DEVICE)" "none"
+
+# Fresh install with several cameras: fails, nothing written.
+cp "$(dirname "$0")/lullabyte.env" "$ENV_FILE"
+FAKE_VIDEO= quiet pin video "" LULLABYTE_VIDEO_DEVICE
+check "several cameras fails" "$?" "1"
+check "several cameras writes nothing" "$(get_env LULLABYTE_VIDEO_DEVICE)" ""
+
+# set_env/get_env round-trip awkward characters and only touch one key.
+set_env LULLABYTE_CAMERA_HOST 'a|b&c\d'
+set_env LULLABYTE_CAMERA_HOST 'x|y&z\w'
+check "set_env special chars" "$(get_env LULLABYTE_CAMERA_HOST)" 'x|y&z\w'
+check "set_env no duplicates" "$(grep -c '^LULLABYTE_CAMERA_HOST=' "$ENV_FILE")" "1"
+check "template comments kept" "$(grep -c '^#LULLABYTE_VIDEO_FPS=' "$ENV_FILE")" "1"
+
+if ((fails)); then
+  echo "$fails failed"
+  exit 1
+fi
+echo "all install.sh tests passed"

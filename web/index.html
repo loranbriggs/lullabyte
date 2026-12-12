@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Lullabyte</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="starting">
+  <video id="video" autoplay playsinline></video>
+
+  <div id="status" class="badge"></div>
+
+  <div id="meter" aria-label="Sound level"><div id="meter-fill"></div><div id="meter-wake"></div></div>
+
+  <div id="controls">
+    <span id="dot" class="dot"></span>
+    <button id="vol-down" aria-label="Volume down">−</button>
+    <span id="vol">--</span>
+    <button id="vol-up" aria-label="Volume up">+</button>
+  </div>
+
+  <div id="alarm">
+    <div class="title">NO SIGNAL</div>
+    <div id="alarm-reasons"></div>
+    <button id="silence">Silence</button>
+    <div id="silenced-note">Silenced. The alarm re-arms when the signal returns.</div>
+  </div>
+
+  <div id="shield"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

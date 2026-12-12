@@ -1,0 +1,73 @@
+/* Designed for the 800x480 Raspberry Pi touch display, landscape. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: #000; color: #eee;
+  font: 22px/1.2 system-ui, sans-serif;
+  user-select: none; -webkit-user-select: none; touch-action: manipulation;
+}
+
+body.kiosk, body.kiosk * { cursor: none !important; }
+
+#video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+body.stale #video { opacity: 0.35; filter: grayscale(1); }
+
+.badge {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+  padding: 8px 18px; border-radius: 8px; background: rgba(0,0,0,0.7);
+  font-weight: 600; display: none;
+}
+body.stale .badge, body.starting .badge, body.noserver .badge { display: block; }
+body.stale .badge { background: #b36b00; color: #fff; }
+body.noserver .badge { background: #a00; color: #fff; }
+
+#meter {
+  position: fixed; right: 12px; top: 12px; bottom: 84px; width: 26px;
+  border-radius: 6px; background: rgba(255,255,255,0.12); overflow: hidden;
+}
+#meter-fill {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+  background: linear-gradient(to top, #2e9e4f 0%, #c9b52b 70%, #d33 100%);
+  background-size: 100% 100%;
+}
+#meter-wake { position: absolute; left: 0; right: 0; height: 2px; background: rgba(255,255,255,0.6); }
+
+#controls {
+  position: fixed; right: 12px; bottom: 12px; height: 60px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 10px; border-radius: 12px; background: rgba(0,0,0,0.55);
+}
+#controls button {
+  width: 60px; height: 52px; border: 0; border-radius: 10px;
+  background: rgba(255,255,255,0.18); color: #fff; font-size: 34px; line-height: 1;
+}
+#controls button:active { background: rgba(255,255,255,0.4); }
+#vol { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+.dot { width: 16px; height: 16px; border-radius: 50%; background: #888; margin-right: 4px; }
+.dot.ok { background: #2e9e4f; }
+.dot.wait { background: #c9b52b; }
+.dot.bad { background: #d33; }
+
+#alarm {
+  position: fixed; inset: 0; display: none;
+  flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  background: #c00; color: #fff; text-align: center;
+}
+body.alarm #alarm, body.silenced #alarm, body.noserver #alarm { display: flex; }
+body.alarm #alarm { animation: pulse 1s infinite alternate; }
+@keyframes pulse { from { background: #c00; } to { background: #7a0000; } }
+#alarm .title { font-size: 88px; font-weight: 800; letter-spacing: 4px; }
+#alarm-reasons { font-size: 30px; }
+#silence {
+  font-size: 34px; font-weight: 700; padding: 18px 64px; border-radius: 16px;
+  border: 4px solid #fff; background: transparent; color: #fff;
+}
+#silence:active { background: rgba(255,255,255,0.3); }
+#silenced-note { display: none; font-size: 24px; max-width: 80%; }
+body.silenced #silence { display: none; }
+body.silenced #silenced-note { display: block; }
+body.silenced #alarm { background: #800; }
+
+/* Catches the touch that wakes a dark screen, so it doesn't press a button. */
+#shield { position: fixed; inset: 0; display: none; background: transparent; }
+body.sleeping #shield { display: block; }
