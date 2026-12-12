@@ -137,3 +137,13 @@ func TestLoadFile(t *testing.T) {
 		t.Errorf("Brightness = %d", c.Brightness)
 	}
 }
+
+func TestScreenRotate(t *testing.T) {
+	c, err := FromMap(map[string]string{"LULLABYTE_SCREEN_ROTATE": "180"})
+	if err != nil || c.ScreenRotate != 180 {
+		t.Errorf("ScreenRotate = %d, err = %v", c.ScreenRotate, err)
+	}
+	if _, err := FromMap(map[string]string{"LULLABYTE_SCREEN_ROTATE": "90"}); err == nil {
+		t.Error("90 should be rejected")
+	}
+}

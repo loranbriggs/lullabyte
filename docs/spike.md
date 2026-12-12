@@ -53,7 +53,7 @@ sudo systemctl restart lullabyte-camera
 | mjpeg 640x480@15 | | | | |
 | yuyv 640x480@15 | | | | |
 
-**Result:** (chosen default; update `LULLABYTE_VIDEO_FORMAT` default in `internal/config` if it's yuyv)
+**Result (2026-12-12):** `yuyv` is the default. With the ELP (USB id 05a3:9310), MJPEG logged 267 truncated-frame warnings in about 8 minutes, with ffmpeg at about 62-70% of one core. YUYV logged 2 corrupted buffers in about 90 s, with ffmpeg at about 34%. The camera delivered 30 fps (15 requested). The C925e wasn't connected.
 
 ### 4. View on a laptop; reload test; A/V sync
 
@@ -136,6 +136,6 @@ With the stream playing, trigger the tone directly:
 sudo -u <user> aplay -D default /usr/share/sounds/alsa/Front_Center.wav
 ```
 
-Both should be audible at once (dmix). Then test the real alarm by unplugging the camera USB.
+Both should be audible at once (hardware mixing). Then test the real alarm by unplugging the camera USB.
 
 **Result:**

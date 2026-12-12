@@ -51,6 +51,7 @@ type Config struct {
 	MixerControl   string
 	Backlight      string // sysfs dir, empty = auto
 	Brightness     int    // percent
+	ScreenRotate   int    // degrees, 0 or 180
 	ScreenSleep    time.Duration
 	WakeDBFS       float64
 	WakeHold       time.Duration
@@ -60,7 +61,7 @@ type Config struct {
 func Defaults() Config {
 	return Config{
 		AudioDevice:    "",
-		VideoFormat:    "mjpeg",
+		VideoFormat:    "yuyv",
 		VideoWidth:     640,
 		VideoHeight:    480,
 		VideoFPS:       15,
@@ -173,6 +174,14 @@ func FromMap(m map[string]string) (Config, error) {
 	p.seconds("LULLABYTE_SCREEN_SLEEP_SECONDS", &c.ScreenSleep)
 	p.float("LULLABYTE_WAKE_DBFS", &c.WakeDBFS, -100, 0)
 	p.seconds("LULLABYTE_WAKE_HOLD_SECONDS", &c.WakeHold)
+
+	switch v, _ := p.get("LULLABYTE_SCREEN_ROTATE"); v {
+	case "", "0":
+	case "180":
+		c.ScreenRotate = 180
+	default:
+		p.fail("LULLABYTE_SCREEN_ROTATE", v, "want 0 or 180")
+	}
 
 	switch c.VideoFormat {
 	case "mjpeg", "yuyv":

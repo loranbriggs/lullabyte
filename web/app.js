@@ -299,6 +299,8 @@ async function main() {
   }
   const wakePct = (cfg.wake_dbfs - METER_FLOOR_DB) / -METER_FLOOR_DB * 100;
   $('meter-wake').style.bottom = Math.max(0, Math.min(100, wakePct)) + '%';
+  // Rotating the page rotates touch targets with it.
+  if (cfg.screen_rotate === 180) body.classList.add('rotate180');
   setupControls();
   connect();
   setInterval(sampleLevel, 50);

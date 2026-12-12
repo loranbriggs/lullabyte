@@ -60,7 +60,7 @@ The monitor decides whether things are working **only from what the browser actu
   - `lullabyte devices` lists cameras (by-id path, name, formats) and ALSA capture cards. `lullabyte devices --pick video|audio` prints the single candidate, or exits 2 with the list if there are none or several. `install.sh` uses it.
   - For laptop testing, `LULLABYTE_VIDEO_DEVICE=testsrc` and `LULLABYTE_AUDIO_DEVICE=sine` use ffmpeg test sources, and `LULLABYTE_VIDEO_ENCODER=libx264` replaces the Pi's hardware encoder (`make dev-camera`).
 - **Supervise ffmpeg** to capture, encode and publish to `rtsp://127.0.0.1:8554/nursery`:
-  - Video: capture at a mode the camera supports natively (default 640x480, 15 fps, format `mjpeg` or `yuyv` from config; the spike picks the defaults). Don't scale in software, because the browser letterboxes. Encode H.264 with `h264_v4l2m2m` at about 1 Mbps, a keyframe every second, and no B-frames. Use `-ts mono2abs` on the V4L2 input so its timestamps match ALSA's wall clock, and 1200-byte RTP packets so MediaMTX doesn't re-packetise.
+  - Video: capture at a mode the camera supports natively (default 640x480, 15 fps, format `yuyv` by default, or `mjpeg`; the ELP's MJPEG frames arrived damaged on the Pi). Don't scale in software, because the browser letterboxes. Encode H.264 with `h264_v4l2m2m` at about 1 Mbps, a keyframe every second, and no B-frames. Use `-ts mono2abs` on the V4L2 input so its timestamps match ALSA's wall clock, and 1200-byte RTP packets so MediaMTX doesn't re-packetise.
   - Before starting ffmpeg, disable low-light frame-rate drops (`v4l2-ctl -c exposure_auto_priority=0` or the camera's equivalent). Otherwise UVC cameras slow to a few fps in the dark, which looks like a stall.
   - Audio: mono, 48 kHz, Opus at about 32 kbps.
   - Parse `-progress` and restart ffmpeg if the frame counter stalls for 5 s (10 s for the first frame) or the process exits. Backoff runs from 1 s to 10 s and resets after 10 s of streaming. Check the pinned devices before each start. If the mic is missing, run video-only (so the picture stays up while the monitor alarms on audio), and restart with audio as soon as the mic is back.
@@ -84,7 +84,7 @@ The monitor decides whether things are working **only from what the browser actu
   - Wake on touch, on alarm, or on audio level above `LULLABYTE_WAKE_DBFS` (default -35). Stay on 30 s after the last loud sound.
   - The touch that wakes the screen must be swallowed by the UI, so it doesn't press a button.
 - **Volume** via `amixer`, exposed in the UI.
-- **Kiosk:** systemd starts `cage` with Chromium in kiosk mode on tty1, pointed at the local server. Flags: `--kiosk --ozone-platform=wayland --autoplay-policy=no-user-gesture-required --noerrdialogs --disable-infobars --incognito`, a profile on tmpfs, a small disk cache, and `--disable-features=WebRtcHideLocalIpsWithMdns` (so ICE uses plain IPs, not mDNS names). `kiosk.sh` waits for the local server before starting Chromium. Run the kiosk and `lullabyte monitor` as the same user, so the ALSA dmix device is shared without permission issues. A udev rule lets that user write the backlight.
+- **Kiosk:** systemd starts `cage` with Chromium in kiosk mode on tty1, pointed at the local server. Flags: `--kiosk --ozone-platform=wayland --autoplay-policy=no-user-gesture-required --noerrdialogs --disable-infobars --incognito`, a profile on tmpfs, a small disk cache, and `--disable-features=WebRtcHideLocalIpsWithMdns` (so ICE uses plain IPs, not mDNS names). `kiosk.sh` waits for the local server before starting Chromium. Run the kiosk and `lullabyte monitor` as the same user. A udev rule lets that user write the backlight.
 
 ### Web UI (embedded with `go:embed`)
 
@@ -103,7 +103,7 @@ LULLABYTE_CAMERA_HOST=lullabyte-cam.local
 LULLABYTE_VIDEO_DEVICE=/dev/v4l/by-id/usb-ELP_...-video-index0
 LULLABYTE_AUDIO_DEVICE=C925e
 LULLABYTE_EXPECT_AUDIO=yes
-LULLABYTE_VIDEO_FORMAT=mjpeg
+LULLABYTE_VIDEO_FORMAT=yuyv
 LULLABYTE_VIDEO_SIZE=640x480
 LULLABYTE_VIDEO_FPS=15
 LULLABYTE_ALARM_STALL_SECONDS=10
@@ -122,7 +122,7 @@ Idempotent, and refuses to run while the overlay filesystem is active.
 - **Turns off Wi-Fi power saving.** It's on by default on the Pi and causes latency spikes and dropouts.
 - **Enables the hardware watchdog** (`RuntimeWatchdogSec=15` in systemd). A hung kernel then reboots instead of leaving a silent monitor.
 - journald `Storage=volatile`, `RuntimeMaxUse=32M`.
-- Monitor: ALSA dmix default, so Chromium and the alarm tone can share the jack, plus the backlight udev rule.
+- Monitor: ALSA default pointed straight at the headphone card, which mixes Chromium and the alarm tone in hardware (no dmix: it stalled on the Pi), plus the backlight udev rule.
 
 ## Read-only mode
 
@@ -187,7 +187,7 @@ Makefile                  # build, test, deploy, dev-camera, dev-monitor
 | Capture format CPU cost | Measure ffmpeg CPU for MJPEG vs YUYV at 640x480@15 into `h264_v4l2m2m` | Lower resolution |
 | Reconnect shows video fast | Reload the page mid-stream; video should appear within ~2 s (SPS/PPS sent at keyframes) | `-bsf:v dump_extra` |
 | Two USB devices on a Pi 3B (bandwidth, power) | Stream video and capture the mic together for 30 min; check `get_throttled` | Powered hub, or a camera with its own mic |
-| Audio output shared by Chromium and `aplay` | Play the stream and the tone at the same time | dmix config tweaks |
+| Audio output shared by Chromium and `aplay` | Play the stream and the tone at the same time | Hardware subdevices (dmix stalled on the Pi) |
 | cage as a systemd service | Kiosk starts on boot with no login, restarts after `kill` | seatd, or autologin on tty1 |
 | 7" display under KMS | Auto-detect, touch, backlight sysfs path | `dtoverlay=vc4-kms-dsi-7inch` |
 | Low-light frame rate | Cover the lens / dark room; fps stays at target | Lower target fps |

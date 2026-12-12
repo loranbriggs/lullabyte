@@ -33,5 +33,5 @@ One Go binary with two roles (`cmd/lullabyte`). It uses the standard library onl
 
 - **Never fail silently.** Show a stale indicator as soon as frames stop. Every upstream failure must end in an alarm.
 - The alarm enforces a minimum volume, and there's a startup grace period that ends early once frames arrive.
-- Run the kiosk and `lullabyte monitor` as the same user, so they share ALSA dmix.
+- Run the kiosk and `lullabyte monitor` as the same user. Don't add ALSA dmix: it stalled on the Pi, and the headphone jack mixes in hardware.
 - Keep scope tight. `plan.md` lists the v1 non-goals and Post-v1 items. Don't add them back.

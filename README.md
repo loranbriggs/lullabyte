@@ -70,7 +70,7 @@ The choice is saved on the Pi, and later deploys keep it unless you pass `VIDEO=
 make deploy ROLE=monitor HOST=lullabyte-monitor.local
 ```
 
-Options: `CAMERA_HOST=192.168.1.50` if `.local` names are unreliable on your network, and `EXPECT_AUDIO=no` if the camera runs with `AUDIO=none`.
+Options: `CAMERA_HOST=192.168.1.50` if `.local` names are unreliable on your network, `EXPECT_AUDIO=no` if the camera runs with `AUDIO=none`, and `ROTATE=180` if the display is upside down.
 
 The touch screen should show the camera within a minute. Then test the alarm: unplug the camera's USB cable. After about 10 seconds the monitor should turn red and beep. Tap **Silence**, plug the camera back in, and check that it recovers by itself.
 

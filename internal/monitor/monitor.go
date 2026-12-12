@@ -176,6 +176,7 @@ func (m *Monitor) Handler() http.Handler {
 			"whep_url":      m.cfg.WHEPURL,
 			"stall_seconds": m.cfg.AlarmStall.Seconds(),
 			"expect_audio":  m.cfg.ExpectAudio,
+			"screen_rotate": m.cfg.ScreenRotate,
 			"wake_dbfs":     m.cfg.WakeDBFS,
 		})
 	})

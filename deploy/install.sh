@@ -3,7 +3,7 @@
 # Safe to rerun.
 #
 #   sudo [VIDEO=<by-id path>] [AUDIO=<ALSA card>|none] ./install.sh camera
-#   sudo [CAMERA_HOST=<host>] [EXPECT_AUDIO=yes|no] ./install.sh monitor
+#   sudo [CAMERA_HOST=<host>] [EXPECT_AUDIO=yes|no] [ROTATE=0|180] ./install.sh monitor
 set -euo pipefail
 
 ROLE=${1:-}
@@ -16,6 +16,7 @@ VIDEO=${VIDEO:-}
 AUDIO=${AUDIO:-}
 CAMERA_HOST=${CAMERA_HOST:-}
 EXPECT_AUDIO=${EXPECT_AUDIO:-}
+ROTATE=${ROTATE:-}
 
 say() { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
@@ -149,6 +150,7 @@ main() {
     say "Monitor (kiosk user: $KIOSK_USER)"
     [[ -n $CAMERA_HOST ]] && set_env LULLABYTE_CAMERA_HOST "$CAMERA_HOST" && echo "Camera host: $CAMERA_HOST"
     [[ -n $EXPECT_AUDIO ]] && set_env LULLABYTE_EXPECT_AUDIO "$EXPECT_AUDIO" && echo "Expect audio: $EXPECT_AUDIO"
+    [[ -n $ROTATE ]] && set_env LULLABYTE_SCREEN_ROTATE "$ROTATE" && echo "Screen rotation: $ROTATE"
 
     for g in video audio render input; do
       getent group "$g" >/dev/null && usermod -aG "$g" "$KIOSK_USER"

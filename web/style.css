@@ -7,6 +7,9 @@ html, body {
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
 
+/* For a display mounted upside down. */
+body.rotate180 { transform: rotate(180deg); }
+
 body.kiosk, body.kiosk * { cursor: none !important; }
 
 #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }

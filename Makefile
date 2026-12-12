@@ -4,7 +4,7 @@
 #   make e2e                                     UI in headless Chromium against real services
 #   make build                                   binary for this machine (build/lullabyte)
 #   make deploy ROLE=camera HOST=lullabyte-cam.local [VIDEO=...] [AUDIO=...]
-#   make deploy ROLE=monitor HOST=lullabyte-monitor.local [CAMERA_HOST=...] [EXPECT_AUDIO=no]
+#   make deploy ROLE=monitor HOST=lullabyte-monitor.local [CAMERA_HOST=...] [EXPECT_AUDIO=no] [ROTATE=180]
 #   make dev-camera / make dev-monitor           run both roles on this machine (see README);
 #                                                the alarm is silent unless ALARM_DEVICE=default
 
@@ -56,7 +56,7 @@ deploy: arm64 $(if $(filter camera,$(ROLE)),$(MEDIAMTX_ARM64))
 	$(if $(filter camera,$(ROLE)),cp $(MEDIAMTX_ARM64) $(STAGE)/mediamtx)
 	ssh $(HOST) 'rm -rf $(REMOTE_DIR) && mkdir -p $(REMOTE_DIR)'
 	scp -rq $(STAGE)/. $(HOST):$(REMOTE_DIR)/
-	ssh -t $(HOST) "sudo env VIDEO='$(VIDEO)' AUDIO='$(AUDIO)' CAMERA_HOST='$(CAMERA_HOST)' EXPECT_AUDIO='$(EXPECT_AUDIO)' bash $(REMOTE_DIR)/install.sh $(ROLE)"
+	ssh -t $(HOST) "sudo env VIDEO='$(VIDEO)' AUDIO='$(AUDIO)' CAMERA_HOST='$(CAMERA_HOST)' EXPECT_AUDIO='$(EXPECT_AUDIO)' ROTATE='$(ROTATE)' bash $(REMOTE_DIR)/install.sh $(ROLE)"
 
 # Laptop development: a test-pattern camera publishing to a local MediaMTX,
 # and a monitor pointed at it. Open http://127.0.0.1:18080 in Chrome.

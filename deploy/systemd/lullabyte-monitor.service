@@ -5,7 +5,7 @@ StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/local/bin/lullabyte monitor
-# Same user as the kiosk, so Chromium and the alarm tone share the ALSA dmix.
+# Same user as the kiosk.
 User=@USER@
 SupplementaryGroups=audio video
 Restart=always

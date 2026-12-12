@@ -18,7 +18,7 @@ What was verified without hardware:
 Not verified yet (first things to watch on hardware):
 - The UI on the Pi's Chromium and touch screen (it's verified in desktop headless Chromium): performance, touch, the cage kiosk.
 - `h264_v4l2m2m`, `-ts mono2abs`, and the exposure controls on the real camera.
-- `install.sh` end to end, the cage kiosk unit, `asound.conf` dmix, the backlight udev rule, and the default names `Headphones`/`PCM`.
+- `install.sh` end to end, the cage kiosk unit, `asound.conf`, the backlight udev rule, and the default names `Headphones`/`PCM`.
 
 ## M0: Spike
 
@@ -29,7 +29,7 @@ Not verified yet (first things to watch on hardware):
 - [ ] [HW] Dark room: confirm fps holds with `exposure_auto_priority=0` (or equivalent) (§5)
 - [ ] [HW] Monitor Pi: display auto-detect, touch, backlight sysfs path under KMS; ALSA card and mixer control names (§7)
 - [ ] [HW] cage + Chromium kiosk as a systemd service, playing the stream for 30 min: CPU, temp, RAM free, dropped frames, latency (§8–9)
-- [ ] [HW] Chromium audio and a concurrent `aplay` share the 3.5 mm output (dmix) (§10)
+- [ ] [HW] Chromium audio and a concurrent `aplay` share the 3.5 mm output (§10)
 - [ ] Fill in the results in `docs/spike.md` (runbook written); update `plan.md` and config defaults if any target was missed or names differ
 
 ## M1: Camera + basic deploy
@@ -52,7 +52,7 @@ Not verified yet (first things to watch on hardware):
 - [x] UI: full-screen letterboxed WHEP player, reconnect with backoff forever, stale-frame indicator
 - [x] UI: WebAudio level meter
 - [x] Kiosk systemd unit (cage + Chromium flags from the plan), same user as `lullabyte-monitor`
-- [x] `make deploy ROLE=monitor` and the `install.sh` monitor part: apt deps, dmix default, backlight udev rule, units
+- [x] `make deploy ROLE=monitor` and the `install.sh` monitor part: apt deps, ALSA default, backlight udev rule, units
 - [x] UI verified in desktop headless Chromium against real services (`make e2e`)
 - [ ] [HW] Boot the monitor with the camera running: video and audio play with no interaction
 
