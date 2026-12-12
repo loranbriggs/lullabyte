@@ -204,6 +204,9 @@ function render(staleMs) {
   else if (!flowing) badge = 'Connecting…';
   $('status').textContent = badge;
 
+  $('silenced-note').textContent = serverDown
+    ? 'Silenced. The alarm re-arms when the monitor service comes back.'
+    : 'Silenced. The alarm re-arms when the signal returns.';
   $('alarm-reasons').textContent = serverDown
     ? 'The monitor service has stopped. Check the monitor.'
     : (view && view.reasons && view.reasons.length ? capitalize(view.reasons.join(', ')) : '');

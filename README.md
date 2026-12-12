@@ -4,6 +4,19 @@ A self-hosted baby monitor made from two Raspberry Pi 3 Model B boards: a camera
 
 > **Status:** the software is written and unit-tested, but hasn't run on the Pis yet. Steps marked *(verify)* still need checking on real hardware (see `tasks.md`).
 
+## What it looks like
+
+The bedside monitor's 800x480 touch screen (shown with a test pattern instead of a camera):
+
+| | |
+|---|---|
+| <img src="docs/screenshots/playing.png" width="400" alt="Live picture with the sound meter on the right and volume buttons"> | <img src="docs/screenshots/stale.png" width="400" alt="Frozen picture greyed out with a 'No new picture for 2 s' badge"> |
+| **Watching:** live picture, sound meter (the white line is the wake-on-sound level), connection dot and volume. | **Stale:** 2 s without a new frame, the picture is greyed out and labelled, so a frozen image is never mistaken for a quiet nursery. |
+| <img src="docs/screenshots/alarm.png" width="400" alt="Red NO SIGNAL screen with a Silence button"> | <img src="docs/screenshots/silenced.png" width="400" alt="Dark red NO SIGNAL screen, silenced"> |
+| **Alarm:** after 10 s without picture or sound, the screen turns red and a tone plays. | **Silenced:** the tone stops; the screen stays red until the signal returns, then the alarm re-arms. |
+
+`make e2e` regenerates these screenshots.
+
 ## What you need
 
 | Unit | Parts |

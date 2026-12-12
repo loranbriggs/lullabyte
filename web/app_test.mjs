@@ -201,6 +201,7 @@ await step('backup alarm when the Go server is gone', async () => {
   assert.ok(!ctx.oscStarted, 'Silence stops the backup beep');
   assert.ok(classes.has('silenced'));
   await advance(1000);
+  assert.match(els['silenced-note'].textContent, /monitor service comes back/);
   assert.ok(!ctx.oscStarted, 'stays silent while the server is still down');
   serverUp = true;
   await advance(1000);
