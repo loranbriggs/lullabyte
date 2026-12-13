@@ -22,6 +22,21 @@ say() { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
+# blank_cursor_theme <dir>: an XCursor theme named "default" in <dir> whose only
+# cursor is one transparent pixel. lullabyte-kiosk.service points XCURSOR_PATH
+# at <dir>, so cage (wlroots loads "default" and falls back to its 'default'
+# cursor for every other name) never draws a pointer. Touch doesn't move cage's
+# pointer, so Chromium's cursor:none never takes over from it.
+blank_cursor_theme() {
+  local cursors=$1/default/cursors
+  mkdir -p "$cursors"
+  # XCursor file, little-endian: header (magic, 16, version 1.0, 1 TOC entry),
+  # TOC (image type, nominal size 24, offset 28), image chunk (36, type, 24,
+  # version 1, 1x1, hotspot 0,0, delay 0), one ARGB pixel 0.
+  printf 'Xcur\x10\0\0\0\0\0\x01\0\x01\0\0\0''\x02\0\xfd\xff\x18\0\0\0\x1c\0\0\0''\x24\0\0\0\x02\0\xfd\xff\x18\0\0\0\x01\0\0\0''\x01\0\0\0\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0''\0\0\0\0' >"$cursors/default"
+  ln -sf default "$cursors/left_ptr"
+}
+
 # ---- env file helpers ----
 get_env() {
   [[ -f $ENV_FILE ]] || return 0
@@ -156,6 +171,7 @@ main() {
       getent group "$g" >/dev/null && usermod -aG "$g" "$KIOSK_USER"
     done
     install -D -m 0755 "$DIR/kiosk.sh" /usr/local/lib/lullabyte/kiosk.sh
+    blank_cursor_theme /usr/local/share/lullabyte/cursors
 
     CARD=$(get_env LULLABYTE_MIXER_CARD)
     CARD=${CARD:-Headphones}

@@ -22,6 +22,9 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland
+# Invisible pointer (install.sh writes the theme): cage keeps one in the middle
+# of the screen otherwise, because touches don't move it.
+Environment=XCURSOR_PATH=/usr/local/share/lullabyte/cursors
 ExecStart=/usr/bin/cage -s -- /usr/local/lib/lullabyte/kiosk.sh
 Restart=always
 RestartSec=2

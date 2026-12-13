@@ -72,6 +72,16 @@ check "set_env special chars" "$(get_env LULLABYTE_CAMERA_HOST)" 'x|y&z\w'
 check "set_env no duplicates" "$(grep -c '^LULLABYTE_CAMERA_HOST=' "$ENV_FILE")" "1"
 check "template comments kept" "$(grep -c '^#LULLABYTE_VIDEO_FPS=' "$ENV_FILE")" "1"
 
+# Blank cursor theme: a valid 1x1 fully transparent XCursor file.
+blank_cursor_theme "$T/cursors"
+cur=$T/cursors/default/cursors/default
+u32s() { od -An -tu4 -v --endian=little "$cur" | xargs; }
+check "cursor file size" "$(wc -c <"$cur")" "68"
+check "cursor magic" "$(head -c4 "$cur")" "Xcur"
+# header 16, version, 1 toc | image type, size 24, offset 28 | chunk 36, type, 24, v1, 1x1, hot 0,0, delay 0 | pixel 0
+check "cursor fields" "$(u32s | cut -d' ' -f2-)" "16 65536 1 4294770690 24 28 36 4294770690 24 1 1 1 0 0 0 0"
+check "cursor left_ptr link" "$(readlink "$T/cursors/default/cursors/left_ptr")" "default"
+
 if ((fails)); then
   echo "$fails failed"
   exit 1
