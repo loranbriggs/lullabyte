@@ -187,6 +187,16 @@ async function main() {
   check('wake touch lands on the shield', shielded);
   s = await waitFor('touch wakes the screen', (s) => s.view?.screen_on && !s.classes.split(' ').includes('dark'), 3000);
 
+  // The test camera's tone is always above the wake level, like steady noise
+  // in the nursery: the button must hold for 60 s, then sound wakes the screen.
+  await sleep(1000); // past the wake shield
+  await evaluate(`document.getElementById('screen-off').click()`);
+  await waitFor('screen off again', (s) => s.view && !s.view.screen_on, 3000);
+  await sleep(55000);
+  s = await snapshot();
+  check('loud sound ignored for 55 s after the button', s.view?.screen_on === false, s.classes);
+  s = await waitFor('sound wakes the screen after 60 s', (s) => s.view?.screen_on && !s.classes.split(' ').includes('dark'), 10000);
+
   log('--- F. volume buttons');
   await evaluate(`document.getElementById('vol-up').click()`);
   await sleep(500);

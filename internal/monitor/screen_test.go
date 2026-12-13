@@ -45,18 +45,29 @@ func TestScreenOffAndReasons(t *testing.T) {
 	if !s.On(at(11), true) || reason(11, true) != ScreenSignalLoss {
 		t.Error("alarm overrides the button")
 	}
-	s.Level(at(20), -10)
-	if !s.On(at(20), false) || reason(20, false) != ScreenSound {
-		t.Errorf("sound: %s", reason(20, false))
+	s.Level(at(69), -10) // ignored for 60 s after the button
+	if s.On(at(69), false) || reason(69, false) != ScreenButton {
+		t.Errorf("sound just after the button: %s", reason(69, false))
 	}
-	if s.On(at(51), false) || reason(51, false) != ScreenTimer {
-		t.Errorf("after the hold: %s", reason(51, false))
+	s.Level(at(70), -10)
+	if !s.On(at(70), false) || reason(70, false) != ScreenSound {
+		t.Errorf("sound: %s", reason(70, false))
 	}
-	s.Wake(at(60), ScreenTouch)
-	if !s.On(at(119), false) || reason(119, false) != ScreenTouch {
+	if s.On(at(101), false) || reason(101, false) != ScreenTimer {
+		t.Errorf("after the hold: %s", reason(101, false))
+	}
+	s.Wake(at(110), ScreenTouch)
+	if !s.On(at(169), false) || reason(169, false) != ScreenTouch {
 		t.Error("touch restarts the 60 s timer")
 	}
-	if s.On(at(121), false) || reason(121, false) != ScreenTimer {
+	if s.On(at(171), false) || reason(171, false) != ScreenTimer {
 		t.Error("timer turns it off")
+	}
+
+	s.Off(at(200))
+	s.Wake(at(201), ScreenTouch) // a touch ends the quiet period
+	s.Level(at(250), -10)
+	if !s.On(at(279), false) {
+		t.Error("sound should hold the screen on after a touch")
 	}
 }

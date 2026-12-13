@@ -78,7 +78,7 @@ The touch screen should show the camera within a minute. Then test the alarm: un
 
 - **Layout:** the picture sits in the middle with nothing on top of it. Left: clock, connection status, **Screen off**. Right: sound meter and volume.
 - **Status** comes from the last new frame: **Live**, **Reconnecting** (no new frame for 3 s, picture greyed out), **No signal** (10 s, with a red banner over the picture).
-- **Screen** sleeps after 60 s, or right away with **Screen off** (a short notice first). Sound, video and the alarm keep running. Touch to wake it: that touch, and any within half a second, doesn't press anything. It also wakes on loud sounds, on No signal and on an alarm.
+- **Screen** sleeps after 60 s, or right away with **Screen off** (a short notice first). Sound, video and the alarm keep running. Touch to wake it: that touch, and any within half a second, doesn't press anything. It also wakes on loud sounds (ignored for 60 s after **Screen off**), on No signal and on an alarm.
 - **Volume:** the + and − buttons. During an alarm, the volume is raised to at least 70% so the tone can't be lowered by accident. **At 0 (mute icon) the alarm is visual only:** no tone and no raise.
 - **Sound meter** on the right shows the nursery level even with the volume down. The tick marks the wake-on-sound level (`LULLABYTE_WAKE_DBFS`).
 - **Alarm:** a red NO SIGNAL screen plus a tone when the picture, the sound, or the monitor's own browser stops for 30 s. **Silence** stops the tone and shrinks the alarm to a red banner until the signal comes back, and the screen can sleep again; the next failure alarms again. If you switch the camera off during the day, tap Silence once.

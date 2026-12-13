@@ -81,7 +81,7 @@ The monitor decides whether things are working **only from what the browser actu
   - The states are just `ok`, `alarm` and `alarm-silenced`. Unit-test them with a fake clock.
 - **Screen:** backlight via `/sys/class/backlight/*/brightness` at a fixed brightness from config.
   - Sleep after 60 s of no touch. Audio keeps playing.
-  - Wake on touch, on alarm, or on audio level above `LULLABYTE_WAKE_DBFS` (default -35). Stay on 30 s after the last loud sound.
+  - Wake on touch, on alarm, or on audio level above `LULLABYTE_WAKE_DBFS` (default -35). Stay on 30 s after the last loud sound. After the Screen off button, sound is ignored for 60 s.
   - The touch that wakes the screen must be swallowed by the UI, so it doesn't press a button.
 - **Volume** via `amixer`, exposed in the UI.
 - **Kiosk:** systemd starts `cage` with Chromium in kiosk mode on tty1, pointed at the local server. Flags: `--kiosk --ozone-platform=wayland --autoplay-policy=no-user-gesture-required --noerrdialogs --disable-infobars --incognito`, a profile on tmpfs, a small disk cache, and `--disable-features=WebRtcHideLocalIpsWithMdns` (so ICE uses plain IPs, not mDNS names). `kiosk.sh` waits for the local server before starting Chromium. Run the kiosk and `lullabyte monitor` as the same user. A udev rule lets that user write the backlight.

@@ -244,12 +244,20 @@ func TestMonitorScreenOffButton(t *testing.T) {
 		t.Error("timer should still turn the screen off")
 	}
 
-	// A loud sound wakes a screen turned off by the button.
-	r.post("/api/screen-off", `{}`)
-	r.clk.Set(83)
-	frames += 15
-	if v := r.post("/api/stats", `{"frames_decoded":`+itoa(frames)+`,"audio_packets":`+itoa(frames*3)+`,"level_dbfs":-12}`); !v.ScreenOn {
-		t.Error("loud sound should wake the screen")
+	// After the button, loud sound is ignored for 60 s and then wakes it.
+	r.post("/api/screen-off", `{}`) // at t=82
+	loud := func(sec float64) View {
+		r.clk.Set(sec)
+		frames += 15
+		return r.post("/api/stats", `{"frames_decoded":`+itoa(frames)+`,"audio_packets":`+itoa(frames*3)+`,"level_dbfs":-12}`)
+	}
+	for sec := 83.0; sec < 142; sec++ {
+		if v := loud(sec); v.ScreenOn {
+			t.Fatalf("t=%gs: sound woke the screen within 60 s of the button", sec)
+		}
+	}
+	if v := loud(142); !v.ScreenOn {
+		t.Error("loud sound should wake the screen after 60 s")
 	}
 }
 
