@@ -99,6 +99,14 @@ From now on, changes don't survive a reboot.
 
 **To update or change settings:** run `sudo raspi-config`, disable the overlay (and boot partition protection), reboot, then `sudo apt full-upgrade` and/or redeploy from the dev machine, re-enable the overlay, and reboot. `make deploy` refuses to run while read-only mode is on.
 
+To redeploy in one step, use `make redeploy-ro` with the same options as `make deploy`:
+
+```
+make redeploy-ro ROLE=monitor HOST=lullabyte@lullabyte-monitor.local
+```
+
+It turns read-only mode off, reboots, deploys, turns read-only mode back on, and reboots again. Give `HOST` as `user@host` unless your SSH config sets the user. sudo on the Pi may ask for your password twice. If the deploy fails, the Pi stays writable, so you can fix the problem and run it again.
+
 ## Settings
 
 Settings live in `/etc/lullabyte/lullabyte.env` on each Pi. The file lists every option with its default. Most people never need to change them. After editing (read-only mode off), restart with `sudo systemctl restart lullabyte-camera` or `sudo systemctl restart lullabyte-monitor`.

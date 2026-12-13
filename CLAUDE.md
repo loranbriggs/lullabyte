@@ -15,6 +15,7 @@ Go may not be on PATH. The Makefile falls back to `~/.local/go/bin/go`.
 - Single Go test: `go test ./internal/monitor -run TestSilenceUntilRecovery -v`
 - `make build` (host binary to `build/lullabyte`), `make arm64` (Pi binary)
 - `make deploy ROLE=camera|monitor HOST=<host>.local [VIDEO=<by-id path>] [AUDIO=<ALSA card>|none] [CAMERA_HOST=] [EXPECT_AUDIO=no]`
+- `make redeploy-ro ROLE=... HOST=user@host [deploy options]`: for a Pi in read-only mode; runs overlay off → reboot → deploy → overlay on → reboot
 - Laptop end to end: `make dev-camera` (MediaMTX + ffmpeg test pattern) and `make dev-monitor` (UI on http://127.0.0.1:18080, alarm silent unless `ALARM_DEVICE=default`)
 - On the Pis: `lullabyte camera|monitor|devices [--pick video|audio]|version`
 

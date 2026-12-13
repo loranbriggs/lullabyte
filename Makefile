@@ -5,6 +5,8 @@
 #   make build                                   binary for this machine (build/lullabyte)
 #   make deploy ROLE=camera HOST=lullabyte-cam.local [VIDEO=...] [AUDIO=...]
 #   make deploy ROLE=monitor HOST=lullabyte-monitor.local [CAMERA_HOST=...] [EXPECT_AUDIO=no] [ROTATE=180]
+#   make redeploy-ro ROLE=... HOST=user@host [deploy options]
+#                                                read-only mode off, reboot, deploy, read-only on, reboot
 #   make dev-camera / make dev-monitor           run both roles on this machine (see README);
 #                                                the alarm is silent unless ALARM_DEVICE=default
 
@@ -18,7 +20,17 @@ MEDIAMTX_HOST := $(CACHE)/mediamtx-$(MEDIAMTX_VERSION)-linux-amd64/mediamtx
 STAGE := build/stage-$(ROLE)
 REMOTE_DIR := /tmp/lullabyte-deploy
 
-.PHONY: build arm64 test e2e deploy dev-camera dev-monitor clean
+.PHONY: build arm64 test e2e deploy redeploy-ro dev-camera dev-monitor clean
+
+# $(call wait_root,ext4|overlay): wait until HOST is back up with its root on that filesystem.
+define wait_root
+	@echo "Waiting for $(HOST) to come back with root on $(1)..."; \
+	sleep 20; i=0; \
+	until [ "$$(ssh -o BatchMode=yes -o ConnectTimeout=5 $(HOST) findmnt -n -o FSTYPE / 2>/dev/null)" = $(1) ]; do \
+	  i=$$((i+1)); [ $$i -lt 60 ] || { echo "$(HOST) did not come back with root on $(1) within 5 minutes"; exit 1; }; \
+	  sleep 5; \
+	done
+endef
 
 build:
 	$(GO) build -ldflags '$(LDFLAGS)' -o build/lullabyte ./cmd/lullabyte
@@ -57,6 +69,27 @@ deploy: arm64 $(if $(filter camera,$(ROLE)),$(MEDIAMTX_ARM64))
 	ssh $(HOST) 'rm -rf $(REMOTE_DIR) && mkdir -p $(REMOTE_DIR)'
 	scp -rq $(STAGE)/. $(HOST):$(REMOTE_DIR)/
 	ssh -t $(HOST) "sudo env VIDEO='$(VIDEO)' AUDIO='$(AUDIO)' CAMERA_HOST='$(CAMERA_HOST)' EXPECT_AUDIO='$(EXPECT_AUDIO)' ROTATE='$(ROTATE)' bash $(REMOTE_DIR)/install.sh $(ROLE)"
+
+# Update a Pi that is in read-only mode: turn the overlay off, reboot, deploy,
+# turn it back on, reboot. sudo on the Pi may ask for a password (twice).
+# If the deploy fails the Pi is left writable, so you can fix and rerun.
+redeploy-ro:
+	@case "$(ROLE)" in camera|monitor) ;; *) echo "usage: make redeploy-ro ROLE=camera|monitor HOST=<user@host> [deploy options]"; exit 2;; esac
+	@test -n "$(HOST)" || { echo "HOST is required, e.g. HOST=lullabyte@lullabyte-monitor.local"; exit 2; }
+	@if [ "$$(ssh $(HOST) findmnt -n -o FSTYPE /)" = overlay ]; then \
+	  echo "Turning read-only mode off on $(HOST) and rebooting"; \
+	  ssh -t $(HOST) 'sudo raspi-config nonint do_overlayfs 1 && ! grep -q overlayroot= /boot/firmware/cmdline.txt && sudo systemctl reboot --no-block' \
+	    || { echo "Could not turn read-only mode off"; exit 1; }; \
+	else \
+	  echo "$(HOST) is already writable"; \
+	fi
+	$(call wait_root,ext4)
+	$(MAKE) --no-print-directory deploy
+	@echo "Turning read-only mode on on $(HOST) and rebooting"
+	@ssh -t $(HOST) 'sudo raspi-config nonint do_overlayfs 0 && grep -q overlayroot= /boot/firmware/cmdline.txt && sudo systemctl reboot --no-block' \
+	  || { echo "Could not turn read-only mode on: $(HOST) is still writable"; exit 1; }
+	$(call wait_root,overlay)
+	@echo "$(HOST) is updated and back in read-only mode"
 
 # Laptop development: a test-pattern camera publishing to a local MediaMTX,
 # and a monitor pointed at it. Open http://127.0.0.1:18080 in Chrome.
