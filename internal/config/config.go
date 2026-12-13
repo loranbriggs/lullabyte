@@ -73,7 +73,7 @@ func Defaults() Config {
 		CameraHost:     "lullabyte-cam.local",
 		ListenAddr:     "127.0.0.1:8080",
 		ExpectAudio:    true,
-		AlarmStall:     10 * time.Second,
+		AlarmStall:     30 * time.Second,
 		AlarmGrace:     90 * time.Second,
 		AlarmMinVolume: 70,
 		AlarmDevice:    "default",

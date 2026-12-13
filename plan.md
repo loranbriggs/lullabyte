@@ -72,8 +72,8 @@ The monitor decides whether things are working **only from what the browser actu
   - `POST /api/stats` from the browser every second: video `framesDecoded` and `packetsReceived`, audio `packetsReceived`, ICE state, and the peak audio level. Every response carries the state the UI renders (alarm state and reasons, starting, screen on, volume).
   - `POST /api/wake` (any touch), `POST /api/silence`, `POST /api/volume`, `GET /api/config`, `GET /api/state`.
 - **Watchdog and alarm (owned by Go):**
-  - Alarm if, for 10 s (configurable): no stats POST arrives, `framesDecoded` doesn't advance, or audio `packetsReceived` doesn't advance (when audio is enabled). Use packet counts for audio, not `totalSamplesReceived`, because Chrome keeps counting concealment samples after packets stop.
-  - The alarm doesn't fire during a startup grace period (default 90 s), so boots don't alarm. The grace period ends early once the first frames arrive, so a failure soon after boot still alarms after 10 s.
+  - Alarm if, for 30 s (configurable): no stats POST arrives, `framesDecoded` doesn't advance, or audio `packetsReceived` doesn't advance (when audio is enabled). Use packet counts for audio, not `totalSamplesReceived`, because Chrome keeps counting concealment samples after packets stop.
+  - The alarm doesn't fire during a startup grace period (default 90 s), so boots don't alarm. The grace period ends early once the first frames arrive, so a failure soon after boot still alarms after 30 s.
   - Audio checks only apply when `LULLABYTE_EXPECT_AUDIO=yes` (the default). Set it to `no` on the monitor if the camera runs `AUDIO=none`.
   - Alarm output: a full-screen red "NO SIGNAL" in the UI, plus a looping tone played by Go **directly through ALSA** (`aplay` fed a WAV generated in code), so it still sounds if Chromium is dead. If the Go server itself stops answering, the page shows the red screen and beeps through WebAudio as a backup.
   - The alarm forces volume up to at least `LULLABYTE_ALARM_MIN_VOLUME`, so a volume turned down at bedtime can't mute it.
@@ -90,7 +90,7 @@ The monitor decides whether things are working **only from what the browser actu
 
 Plain HTML/CSS/JS, no framework, no build step, 800x480 landscape with big touch targets.
 - Full-screen letterboxed video over WHEP from the camera's MediaMTX. Reconnect with backoff forever.
-- Show a stale indicator whenever frames stop, even before the 10 s alarm.
+- Show a stale indicator whenever frames stop, even before the 30 s alarm.
 - Audio level meter computed locally with a WebAudio `AnalyserNode` on the received track. The same peak value goes in the stats POST for wake-on-sound.
 - Overlay: level meter, connection dot, volume, and a Silence button during an alarm.
 
@@ -106,7 +106,7 @@ LULLABYTE_EXPECT_AUDIO=yes
 LULLABYTE_VIDEO_FORMAT=yuyv
 LULLABYTE_VIDEO_SIZE=640x480
 LULLABYTE_VIDEO_FPS=15
-LULLABYTE_ALARM_STALL_SECONDS=10
+LULLABYTE_ALARM_STALL_SECONDS=30
 LULLABYTE_ALARM_MIN_VOLUME=70
 LULLABYTE_SCREEN_SLEEP_SECONDS=60
 LULLABYTE_BRIGHTNESS=60

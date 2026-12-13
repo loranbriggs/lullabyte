@@ -78,6 +78,9 @@ func (w *Watchdog) Observe(now time.Time, s Stats) {
 	w.frames, w.audioPkts = s.FramesDecoded, s.AudioPackets
 }
 
+// SinceVideo is how long ago the browser last decoded a new frame.
+func (w *Watchdog) SinceVideo(now time.Time) time.Duration { return now.Sub(w.lastVideo) }
+
 // Silence mutes the tone until the stream recovers. It returns false if
 // there's no alarm to silence.
 func (w *Watchdog) Silence(now time.Time) bool {

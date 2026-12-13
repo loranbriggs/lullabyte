@@ -1,9 +1,34 @@
-/* Designed for the 800x480 Raspberry Pi touch display, landscape. */
+/* Designed for the 800x480 Raspberry Pi touch display, landscape:
+   an 80px gutter, the 640x480 video, an 80px gutter. Nothing sits on top
+   of the video except the "no signal" banner. */
+
+/* ---- Colours: tune night brightness here. Nothing is brighter than --text. ---- */
+:root {
+  --bg: #000;
+  --ctl-fill: #161616;
+  --ctl-border: #333;
+  --ctl-pressed: #262626;
+  --text: #bdbdbd;          /* icons, values, the brightest text */
+  --text-dim: #9a9a9a;      /* clock, labels, captions */
+  --dot-live: #3d7a4c;
+  --dot-wait: #a8862e;
+  --dot-bad: #b04040;
+  --banner-bg: #4a1414;
+  --meter-track: #1f1f1f;
+  --meter-low: #448858;     /* the old meter colours at ~60% saturation */
+  --meter-mid: #a99d4b;
+  --meter-high: #bb5555;
+  --meter-tick: #bdbdbd;
+  --alarm-a: #c00;
+  --alarm-b: #7a0000;
+  --alarm-text: #bdbdbd;
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
   width: 100%; height: 100%; overflow: hidden;
-  background: #000; color: #eee;
-  font: 22px/1.2 system-ui, sans-serif;
+  background: var(--bg); color: var(--text);
+  font: 16px/1.2 system-ui, sans-serif;
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
 
@@ -12,64 +37,97 @@ body.rotate180 { transform: rotate(180deg); }
 
 body.kiosk, body.kiosk * { cursor: none !important; }
 
-#video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---- Layout ---- */
+#app {
+  position: fixed; top: 50%; left: 50%; width: 800px; height: 480px;
+  transform: translate(-50%, -50%);
+  display: grid; grid-template-columns: 80px 640px 80px;
+}
+.gutter {
+  height: 480px; overflow: hidden; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; padding: 8px 0;
+}
+#stage { position: relative; width: 640px; height: 480px; overflow: hidden; background: var(--bg); }
+#video { width: 100%; height: 100%; object-fit: contain; display: block; background: var(--bg); }
 body.stale #video { opacity: 0.35; filter: grayscale(1); }
 
-.badge {
-  position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
-  padding: 8px 18px; border-radius: 8px; background: rgba(0,0,0,0.7);
-  font-weight: 600; display: none;
+/* ---- Shared control style ---- */
+.ctl {
+  background: var(--ctl-fill); border: 1px solid var(--ctl-border); border-radius: 12px;
+  color: var(--text); font: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-body.stale .badge, body.starting .badge, body.noserver .badge { display: block; }
-body.stale .badge { background: #b36b00; color: #fff; }
-body.noserver .badge { background: #a00; color: #fff; }
+button.ctl { width: 64px; height: 56px; flex: none; }
+button.ctl:active { background: var(--ctl-pressed); }
+.ctl-tall { height: 72px !important; gap: 4px; }
+.ctl-label { font-size: 13px; line-height: 1.1; color: var(--text-dim); text-align: center; }
 
+/* ---- Left gutter ---- */
+#clock { font-size: 18px; color: var(--text-dim); font-variant-numeric: tabular-nums; margin-top: 4px; }
+#conn { margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#status { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dot-wait); }
+.dot.ok { background: var(--dot-live); }
+.dot.wait { background: var(--dot-wait); }
+.dot.bad { background: var(--dot-bad); }
+.spacer { flex: 1; }
+
+/* ---- Right gutter ---- */
+#mic { color: var(--text-dim); margin-bottom: 8px; }
 #meter {
-  position: fixed; right: 12px; top: 12px; bottom: 84px; width: 26px;
-  border-radius: 6px; background: rgba(255,255,255,0.12); overflow: hidden;
+  position: relative; flex: 1; width: 22px; margin-bottom: 8px;
+  border-radius: 11px; background: var(--meter-track); overflow: hidden;
 }
 #meter-fill {
   position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
-  background: linear-gradient(to top, #2e9e4f 0%, #c9b52b 70%, #d33 100%);
-  background-size: 100% 100%;
+  background: linear-gradient(to top, var(--meter-low) 0%, var(--meter-mid) 70%, var(--meter-high) 100%);
 }
-#meter-wake { position: absolute; left: 0; right: 0; height: 2px; background: rgba(255,255,255,0.6); }
+#meter-wake { position: absolute; left: 0; right: 0; height: 2px; background: var(--meter-tick); }
+#vol-box {
+  height: 44px; margin: 4px 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+#vol { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+#vol-muted { display: none; color: var(--text); }
+body.muted #vol { display: none; }
+body.muted #vol-muted { display: block; }
+.caption { font-size: 11px; color: var(--text-dim); }
 
-#controls {
-  position: fixed; right: 12px; bottom: 12px; height: 60px;
-  display: flex; align-items: center; gap: 10px;
-  padding: 0 10px; border-radius: 12px; background: rgba(0,0,0,0.55);
+/* ---- No signal banner (the only thing over the video) ---- */
+#banner {
+  position: absolute; top: 0; left: 0; right: 0; height: 36px; padding: 0 14px;
+  display: none; align-items: center; gap: 10px;
+  background: var(--banner-bg); color: var(--text); font-size: 16px; white-space: nowrap; overflow: hidden;
 }
-#controls button {
-  width: 60px; height: 52px; border: 0; border-radius: 10px;
-  background: rgba(255,255,255,0.18); color: #fff; font-size: 34px; line-height: 1;
-}
-#controls button:active { background: rgba(255,255,255,0.4); }
-#vol { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
-.dot { width: 16px; height: 16px; border-radius: 50%; background: #888; margin-right: 4px; }
-.dot.ok { background: #2e9e4f; }
-.dot.wait { background: #c9b52b; }
-.dot.bad { background: #d33; }
+body.nosignal #banner { display: flex; }
 
+/* ---- Full-screen alarm (sounding, or the monitor service is down) ---- */
 #alarm {
   position: fixed; inset: 0; display: none;
   flex-direction: column; align-items: center; justify-content: center; gap: 22px;
-  background: #c00; color: #fff; text-align: center;
+  background: var(--alarm-a); color: var(--alarm-text); text-align: center;
 }
-body.alarm #alarm, body.silenced #alarm, body.noserver #alarm { display: flex; }
+body.alarm #alarm, body.noserver:not(.silenced) #alarm { display: flex; }
 body.alarm #alarm { animation: pulse 1s infinite alternate; }
-@keyframes pulse { from { background: #c00; } to { background: #7a0000; } }
+@keyframes pulse { from { background: var(--alarm-a); } to { background: var(--alarm-b); } }
 #alarm .title { font-size: 88px; font-weight: 800; letter-spacing: 4px; }
 #alarm-reasons { font-size: 30px; }
+#alarm-muted { display: none; font-size: 22px; }
+body.muted #alarm-muted { display: block; }
 #silence {
   font-size: 34px; font-weight: 700; padding: 18px 64px; border-radius: 16px;
-  border: 4px solid #fff; background: transparent; color: #fff;
+  border: 4px solid var(--alarm-text); background: transparent; color: var(--alarm-text);
 }
-#silence:active { background: rgba(255,255,255,0.3); }
-#silenced-note { display: none; font-size: 24px; max-width: 80%; }
-body.silenced #silence { display: none; }
-body.silenced #silenced-note { display: block; }
-body.silenced #alarm { background: #800; }
+#silence:active { background: var(--alarm-b); }
+
+/* ---- Screen off: notice for 1.5 s, then the backlight goes off ---- */
+#screenoff {
+  position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+  background: var(--bg);
+}
+body.going-dark #screenoff, body.dark #screenoff { display: flex; }
+#screenoff .notice { flex-direction: column; gap: 10px; padding: 18px 34px; font-size: 18px; }
 
 /* Catches the touch that wakes a dark screen, so it doesn't press a button. */
 #shield { position: fixed; inset: 0; display: none; background: transparent; }

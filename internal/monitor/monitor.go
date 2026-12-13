@@ -54,7 +54,14 @@ type Monitor struct {
 	view      View
 	ice       string
 	blApplied *bool
+	noSignal  bool // no new frame for NoSignalAfter
+
+	screenLogged bool
 }
+
+// NoSignalAfter is how long without a new frame before the screen wakes by
+// itself. The UI shows "No signal" after the same time.
+const NoSignalAfter = 10 * time.Second
 
 // Options are the dependencies of a Monitor.
 type Options struct {
@@ -118,14 +125,14 @@ func (m *Monitor) updateLocked() View {
 		switch st.State {
 		case StateAlarm:
 			m.log.Error("ALARM", "reasons", strings.Join(st.Reasons, ", "))
-			m.screen.Activity(now)
+			m.screen.Wake(now, ScreenSignalLoss)
 			m.raiseVolumeLocked()
 		case StateSilenced:
 			m.log.Warn("alarm silenced", "reasons", strings.Join(st.Reasons, ", "))
 		case StateOK:
 			if prev.State != "" {
 				m.log.Info("alarm cleared; stream recovered")
-				m.screen.Activity(now) // show the picture that came back
+				m.screen.Wake(now, ScreenSignalRestored) // show the picture that came back
 			}
 		}
 	} else if st.State == StateAlarm && strings.Join(st.Reasons, ",") != strings.Join(prev.Reasons, ",") {
@@ -135,13 +142,31 @@ func (m *Monitor) updateLocked() View {
 		m.log.Info("startup grace over")
 	}
 
-	if st.State == StateAlarm {
+	// Volume 0 means the parent chose silence: the alarm is visual only.
+	if st.State == StateAlarm && m.view.Volume != 0 {
 		m.tone.Start()
 	} else {
 		m.tone.Stop()
 	}
 
-	on := m.screen.On(now, st.State == StateAlarm)
+	// A lost or frozen stream wakes the screen once, before the alarm does.
+	stalled := m.wd.SinceVideo(now) > NoSignalAfter
+	if stalled && !m.noSignal {
+		m.log.Warn("no new frame from the camera", "for", m.wd.SinceVideo(now).Round(time.Second).String())
+		m.screen.Wake(now, ScreenSignalLoss)
+	}
+	m.noSignal = stalled
+
+	alarm := st.State == StateAlarm
+	on := m.screen.On(now, alarm)
+	if !m.screenLogged || on != m.view.ScreenOn {
+		state := "off"
+		if on {
+			state = "on"
+		}
+		m.log.Info("screen "+state, "reason", m.screen.Reason(now, alarm, on))
+		m.screenLogged = true
+	}
 	if m.backlight != nil && (m.blApplied == nil || *m.blApplied != on) {
 		if err := m.backlight.Set(on, m.cfg.Brightness); err != nil {
 			m.log.Error("backlight", "err", err)
@@ -156,6 +181,10 @@ func (m *Monitor) updateLocked() View {
 }
 
 func (m *Monitor) raiseVolumeLocked() {
+	if m.view.Volume == 0 {
+		m.log.Warn("volume is muted: alarm is visual only, no tone")
+		return
+	}
 	if m.view.Volume >= 0 && m.view.Volume >= m.cfg.AlarmMinVolume {
 		return
 	}
@@ -208,7 +237,14 @@ func (m *Monitor) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /api/wake", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
-		m.screen.Activity(m.now())
+		m.screen.Wake(m.now(), ScreenTouch)
+		v := m.updateLocked()
+		m.mu.Unlock()
+		writeJSON(w, v)
+	})
+	mux.HandleFunc("POST /api/screen-off", func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		m.screen.Off(m.now())
 		v := m.updateLocked()
 		m.mu.Unlock()
 		writeJSON(w, v)
@@ -216,7 +252,7 @@ func (m *Monitor) Handler() http.Handler {
 	mux.HandleFunc("POST /api/silence", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		now := m.now()
-		m.screen.Activity(now)
+		m.screen.Wake(now, ScreenTouch)
 		m.wd.Silence(now)
 		v := m.updateLocked()
 		m.mu.Unlock()
@@ -237,7 +273,7 @@ func (m *Monitor) Handler() http.Handler {
 		pct := max(0, min(100, *req.Volume))
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		m.screen.Activity(m.now())
+		m.screen.Wake(m.now(), ScreenTouch)
 		if err := m.volume.Set(pct); err != nil {
 			m.log.Error("set volume", "err", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)

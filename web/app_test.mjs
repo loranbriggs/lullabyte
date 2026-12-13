@@ -70,6 +70,7 @@ async function fakeFetch(url, opts = {}) {
   if (!serverUp && url.startsWith('/')) throw new TypeError('connection refused');
   const json = (v) => ({ ok: true, status: 200, json: async () => v });
   if (url === '/api/config') return json({ whep_url: 'http://cam:8889/nursery/whep', stall_seconds: 10, wake_dbfs: -35 });
+  if (url === '/api/screen-off') view = { ...view, screen_on: false };
   if (url.startsWith('/api/')) { posts.push({ url, body: JSON.parse(opts.body || '{}') }); return json(view); }
   if (url.endsWith('/whep') && opts.method === 'POST') {
     whepPosts.push(opts.body);
@@ -140,22 +141,34 @@ await step('posts stats every second while streaming', async () => {
   assert.ok(!classes.has('stale') && !classes.has('alarm'));
   assert.equal(els.vol.textContent, '40%');
   assert.equal(els.dot.className, 'dot ok');
+  assert.equal(els.status.textContent, 'Live');
+  assert.match(els.clock.textContent, /^\d{1,2}:\d\d$/);
 });
 
-await step('shows stale badge after 2 s without frames', async () => {
-  await advance(3000);
+await step('status says Reconnecting after 3 s without frames', async () => {
+  await advance(2000);
+  assert.ok(!classes.has('stale'), 'not stale at 2 s');
+  await advance(1000);
   assert.ok(classes.has('stale'));
-  assert.match(els.status.textContent, /No new picture/);
+  assert.equal(els.status.textContent, 'Reconnecting');
+  assert.equal(els.dot.className, 'dot wait');
+  assert.ok(!classes.has('nosignal'), 'no banner yet');
 });
 
 await step('reconnects after 5 s without frames', async () => {
   await advance(3000);
   assert.ok(pc.closed, 'old connection closed');
+  frames = 0; audioPkts = 0; // a new connection's counters start from zero
   await advance(1100);
   assert.equal(whepPosts.length, 2, 'new WHEP offer sent');
 });
 
 await step('renders alarm and silenced states from the server', async () => {
+  await advance(4000); // last frame at 3 s; now past 13 s
+  assert.equal(els.status.textContent, 'No signal', 'after 10 s without frames');
+  assert.equal(els.dot.className, 'dot bad');
+  assert.ok(classes.has('nosignal'), 'banner shown');
+  assert.equal(els['banner-text'].textContent, 'No signal from camera');
   view = { ...view, state: 'alarm', reasons: ['no video'] };
   await advance(1000);
   assert.ok(classes.has('alarm'));
@@ -163,6 +176,8 @@ await step('renders alarm and silenced states from the server', async () => {
   view = { ...view, state: 'alarm-silenced' };
   await advance(1000);
   assert.ok(classes.has('silenced') && !classes.has('alarm'));
+  assert.ok(classes.has('nosignal'), 'silenced shows the banner, not the full screen');
+  assert.equal(els['banner-text'].textContent, 'No signal from camera · Alarm silenced');
   view = { ...view, state: 'ok', reasons: [] };
   await advance(1000);
   assert.ok(!classes.has('silenced') && !classes.has('alarm'));
@@ -179,8 +194,44 @@ await step('wake touch is swallowed while the screen is dark', async () => {
   assert.ok(stopped, 'touch stopped');
   assert.ok(posts.at(-1).url === '/api/wake');
   assert.ok(classes.has('sleeping'), 'shield stays up while the finger is down');
-  await advance(700);
-  assert.ok(!classes.has('sleeping'), 'shield gone after 600 ms');
+  await advance(400);
+  assert.ok(classes.has('sleeping'), 'touches within 500 ms are still swallowed');
+  await advance(300);
+  assert.ok(!classes.has('sleeping'), 'shield gone after 500 ms');
+});
+
+await step('Screen off button: notice, then dark; no double toggle', async () => {
+  const before = posts.filter((p) => p.url === '/api/screen-off').length;
+  els['screen-off'].listeners.click();
+  assert.ok(classes.has('going-dark'), 'notice shown');
+  els['screen-off'].listeners.click(); // ignored
+  let stopped = false;
+  docListeners.pointerdown({ preventDefault() {}, stopPropagation() { stopped = true; } });
+  assert.ok(stopped, 'touches during the notice are swallowed');
+  await advance(1400);
+  assert.equal(posts.filter((p) => p.url === '/api/screen-off').length, before, 'not before 1.5 s');
+  await advance(200);
+  assert.equal(posts.filter((p) => p.url === '/api/screen-off').length, before + 1, 'exactly one call');
+  assert.ok(!classes.has('going-dark') && classes.has('dark') && classes.has('sleeping'));
+  els['screen-off'].listeners.click(); // already dark: ignored
+  assert.ok(!classes.has('going-dark'));
+  view = { ...view, screen_on: true }; // e.g. a loud sound woke it
+  await advance(1000);
+  assert.ok(!classes.has('dark'));
+  assert.ok(classes.has('sleeping'), 'touches swallowed just after an automatic wake');
+  await advance(600);
+  assert.ok(!classes.has('sleeping'));
+});
+
+await step('volume 0 shows the mute icon and no backup beep', async () => {
+  view = { ...view, volume: 0 };
+  await advance(1000);
+  assert.ok(classes.has('muted'));
+  assert.equal(els.vol.textContent, '');
+  view = { ...view, volume: 40 };
+  await advance(1000);
+  assert.ok(!classes.has('muted'));
+  assert.equal(els.vol.textContent, '40%');
 });
 
 await step('volume buttons post the new volume', async () => {
@@ -201,7 +252,7 @@ await step('backup alarm when the Go server is gone', async () => {
   assert.ok(!ctx.oscStarted, 'Silence stops the backup beep');
   assert.ok(classes.has('silenced'));
   await advance(1000);
-  assert.match(els['silenced-note'].textContent, /monitor service comes back/);
+  assert.match(els['banner-text'].textContent, /Monitor service not responding · Alarm silenced/);
   assert.ok(!ctx.oscStarted, 'stays silent while the server is still down');
   serverUp = true;
   await advance(1000);

@@ -2,9 +2,20 @@ package monitor
 
 import "time"
 
+// Why the screen turned on or off, for the log.
+const (
+	ScreenBoot           = "boot"
+	ScreenButton         = "button"
+	ScreenTimer          = "timer"
+	ScreenTouch          = "touch"
+	ScreenSound          = "sound"
+	ScreenSignalLoss     = "signal-loss"
+	ScreenSignalRestored = "signal-restored"
+)
+
 // Screen decides whether the backlight should be on. The screen stays on for
-// Sleep after the last touch, for Hold after the last loud sound, and the
-// whole time an alarm is sounding.
+// Sleep after the last wake (a touch, or an event worth showing), for Hold
+// after the last loud sound, and the whole time an alarm is sounding.
 type Screen struct {
 	Sleep    time.Duration
 	Hold     time.Duration
@@ -12,27 +23,60 @@ type Screen struct {
 
 	lastActivity time.Time
 	lastLoud     time.Time
+	wakeReason   string
+	offByButton  bool
 }
 
 // NewScreen starts with the screen on.
 func NewScreen(now time.Time, sleep, hold time.Duration, wakeDBFS float64) *Screen {
-	return &Screen{Sleep: sleep, Hold: hold, WakeDBFS: wakeDBFS, lastActivity: now}
+	return &Screen{Sleep: sleep, Hold: hold, WakeDBFS: wakeDBFS, lastActivity: now, wakeReason: ScreenBoot}
 }
 
-// Activity records a touch (or another event worth showing, such as the
-// alarm clearing).
-func (s *Screen) Activity(now time.Time) { s.lastActivity = now }
+// Wake turns the screen on and restarts the inactivity timer.
+func (s *Screen) Wake(now time.Time, reason string) {
+	s.lastActivity = now
+	s.wakeReason = reason
+	s.offByButton = false
+}
+
+// Off turns the screen off now, the same way the inactivity timer does: it
+// marks the timer as expired, so On reports false until the next wake. A
+// sound that was holding the screen on no longer does.
+func (s *Screen) Off(now time.Time) {
+	s.lastActivity = now.Add(-s.Sleep)
+	s.lastLoud = time.Time{}
+	s.offByButton = true
+}
 
 // Level records the peak audio level from the nursery.
 func (s *Screen) Level(now time.Time, dbfs float64) {
 	if dbfs >= s.WakeDBFS {
 		s.lastLoud = now
+		s.offByButton = false
 	}
+}
+
+func (s *Screen) holding(now time.Time) bool {
+	return !s.lastLoud.IsZero() && now.Sub(s.lastLoud) < s.Hold
 }
 
 // On reports whether the backlight should be on.
 func (s *Screen) On(now time.Time, alarmSounding bool) bool {
-	return alarmSounding ||
-		now.Sub(s.lastActivity) < s.Sleep ||
-		(!s.lastLoud.IsZero() && now.Sub(s.lastLoud) < s.Hold)
+	return alarmSounding || now.Sub(s.lastActivity) < s.Sleep || s.holding(now)
+}
+
+// Reason says why the screen is in the state On reported, for the log.
+func (s *Screen) Reason(now time.Time, alarmSounding, on bool) string {
+	switch {
+	case !on && s.offByButton:
+		return ScreenButton
+	case !on:
+		return ScreenTimer
+	case alarmSounding:
+		return ScreenSignalLoss
+	case s.holding(now) && !s.lastLoud.Before(s.lastActivity):
+		return ScreenSound
+	default:
+		return s.wakeReason
+	}
 }

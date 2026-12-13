@@ -7,7 +7,10 @@ const $ = (id) => document.getElementById(id);
 const video = $('video');
 const body = document.body;
 
-const STALE_BADGE_MS = 2000;   // dim the picture and say so
+// Status comes from the time of the last new frame, not the connection
+// state: a frozen picture looks the same as a live one.
+const RECONNECTING_MS = 3000;  // "Reconnecting", picture greyed out
+const NO_SIGNAL_MS = 10000;    // "No signal" and the banner; the server wakes the screen too
 const STALE_RECONNECT_MS = 5000; // tear down and reconnect
 const MAX_RETRY_MS = 10000;
 const METER_FLOOR_DB = -60;
@@ -24,7 +27,11 @@ let connectStartedAt = 0;
 let view = null;             // last state from the server
 let serverDownSince = null;
 let posting = false;
-let shieldUntil = 0;         // see setupControls
+let shieldUntil = 0;         // swallow touches until then; see setupControls
+const SCREEN_OFF_NOTICE_MS = 1500;
+const WAKE_SWALLOW_MS = 500;  // after waking, touches still don't press anything
+let goingDark = false;       // the "Screen off" notice is showing
+let wasDark = false;
 
 // ---- Audio level (WebAudio) ----
 let audioCtx = null, analyser = null, source = null, buf = null;
@@ -183,39 +190,75 @@ async function tick() {
 // ---- Rendering ----
 function setClass(name, on) { body.classList.toggle(name, !!on); }
 
+const REASON_TEXT = {
+  'no video': 'No signal from camera',
+  'no sound': 'No sound from camera',
+  'display not responding': 'Display not responding',
+};
+
 function render(staleMs) {
-  const serverDown = serverDownSince !== null && performance.now() - serverDownSince > cfg.stall_seconds * 1000;
+  const now = performance.now();
+  const serverDown = serverDownSince !== null && now - serverDownSince > cfg.stall_seconds * 1000;
   const state = view ? view.state : 'ok';
-  const flowing = everFlowed && staleMs < STALE_BADGE_MS;
+  const flowing = everFlowed && staleMs < RECONNECTING_MS;
+  const noSignal = staleMs > NO_SIGNAL_MS;
+  const silenced = state === 'alarm-silenced' || (serverDown && backupSilenced);
+  const muted = !!view && view.volume === 0;
   // Once a picture has been shown, anything but fresh frames is stale: the
   // <video> keeps showing the last frame, even during a reconnect.
 
   setClass('noserver', serverDown);
   setClass('alarm', state === 'alarm');
-  setClass('silenced', state === 'alarm-silenced' || (serverDown && backupSilenced));
+  setClass('silenced', silenced);
   setClass('starting', view && view.starting && !flowing);
   setClass('stale', everFlowed && !flowing);
-  // Keep the shield up briefly after a waking touch, until the finger lifts.
-  setClass('sleeping', (view && !view.screen_on) || performance.now() < shieldUntil);
+  setClass('muted', muted);
 
-  let badge = '';
-  if (serverDown) badge = 'Monitor service not responding';
-  else if (everFlowed && !flowing) badge = 'No new picture for ' + Math.round(staleMs / 1000) + ' s';
-  else if (!flowing) badge = 'Connecting…';
-  $('status').textContent = badge;
+  // Status: Live / Reconnecting / No signal.
+  let status = 'Live', dot = 'ok';
+  if (!flowing) {
+    if (noSignal) { status = 'No signal'; dot = 'bad'; }
+    else { status = everFlowed ? 'Reconnecting' : 'Connecting'; dot = 'wait'; }
+  }
+  $('status').textContent = status;
+  $('dot').className = 'dot ' + dot;
 
-  $('silenced-note').textContent = serverDown
-    ? 'Silenced. The alarm re-arms when the monitor service comes back.'
-    : 'Silenced. The alarm re-arms when the signal returns.';
+  // The banner replaces the full-screen alarm once it's silenced.
+  const reasons = view && view.reasons ? view.reasons : [];
+  let banner = serverDown ? 'Monitor service not responding'
+    : silenced && reasons.length ? reasons.map((r) => REASON_TEXT[r] || capitalize(r)).join(' · ')
+    : 'No signal from camera';
+  if (silenced) banner += ' · Alarm silenced';
+  $('banner-text').textContent = banner;
+  setClass('nosignal', noSignal || silenced);
+
   $('alarm-reasons').textContent = serverDown
     ? 'The monitor service has stopped. Check the monitor.'
-    : (view && view.reasons && view.reasons.length ? capitalize(view.reasons.join(', ')) : '');
+    : (reasons.length ? capitalize(reasons.join(', ')) : '');
 
-  const dot = $('dot');
-  dot.className = 'dot ' + (flowing ? 'ok' : pc ? 'wait' : 'bad');
-  if (view && view.volume >= 0) $('vol').textContent = view.volume + '%';
+  if (view) $('vol').textContent = view.volume > 0 ? view.volume + '%' : view.volume < 0 ? '?' : '';
+
+  // Screen. The server owns the backlight; dark only shows its state.
+  const dark = !!view && !view.screen_on;
+  if (wasDark && !dark) swallowFor(WAKE_SWALLOW_MS); // woken by a touch, a sound or signal loss
+  wasDark = dark;
+  setClass('dark', dark);
+  setClass('sleeping', dark || now < shieldUntil);
 
   backupAlarm(serverDown);
+}
+
+// Keep the shield up for ms more, then take it down.
+function swallowFor(ms) {
+  const until = performance.now() + ms;
+  if (until <= shieldUntil) return;
+  shieldUntil = until;
+  setTimeout(() => render(performance.now() - lastProgressAt), ms + 20);
+}
+
+function renderClock() {
+  const d = new Date();
+  $('clock').textContent = (d.getHours() % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
 function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -226,7 +269,8 @@ let backupOsc = null;
 let backupSilenced = false;  // Silence pressed while the server was down
 function backupAlarm(on) {
   if (!on) backupSilenced = false; // next outage beeps again
-  on = on && !backupSilenced;
+  // Volume 0 (last known) means no alarm sound, like the server's tone.
+  on = on && !backupSilenced && !(view && view.volume === 0);
   if (on && !backupOsc && audioCtx) {
     backupOsc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -253,21 +297,38 @@ async function call(path, payload) {
   } catch (e) { console.warn(path, e); }
 }
 
+function screenOff() {
+  if (goingDark || body.classList.contains('dark')) return; // no double toggle
+  goingDark = true;
+  setClass('going-dark', true);
+  setTimeout(async () => {
+    await call('/api/screen-off'); // the server turns the backlight off, as the timer does
+    goingDark = false;
+    setClass('going-dark', false);
+  }, SCREEN_OFF_NOTICE_MS);
+}
+
 function setupControls() {
-  // Any touch counts as activity. While the screen is dark, the shield
-  // swallows the touch so it only wakes the screen.
+  // Any touch counts as activity. While the screen is dark, and for a moment
+  // after it wakes, the shield swallows touches so they only wake it.
   document.addEventListener('pointerdown', (e) => {
+    if (goingDark) { // the notice covers the screen; it's about to go dark
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (body.classList.contains('sleeping')) {
       e.preventDefault();
       e.stopPropagation();
-      shieldUntil = performance.now() + 600;
-      setTimeout(() => render(performance.now() - lastProgressAt), 650);
+      swallowFor(WAKE_SWALLOW_MS);
     }
     // Outside the kiosk, browsers need a touch before sound can play.
     if (audioCtx) audioCtx.resume();
     if (video.muted) video.muted = false;
     call('/api/wake');
   }, true);
+
+  $('screen-off').addEventListener('click', screenOff);
 
   $('silence').addEventListener('click', () => {
     if (body.classList.contains('noserver')) {
@@ -289,11 +350,13 @@ function setupControls() {
 
 async function main() {
   if (new URLSearchParams(location.search).has('kiosk')) body.classList.add('kiosk');
+  renderClock();
+  setInterval(renderClock, 1000);
   while (!cfg) {
     try {
       cfg = await (await fetch('/api/config')).json();
     } catch (e) {
-      $('status').textContent = 'Waiting for the monitor service…';
+      $('status').textContent = 'Waiting';
       await new Promise((r) => setTimeout(r, 1000));
     }
   }

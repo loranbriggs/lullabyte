@@ -13,7 +13,7 @@ The bedside monitor's 800x480 touch screen (shown with a test pattern instead of
 | <img src="docs/screenshots/playing.png" width="400" alt="Live picture with the sound meter on the right and volume buttons"> | <img src="docs/screenshots/stale.png" width="400" alt="Frozen picture greyed out with a 'No new picture for 2 s' badge"> |
 | **Watching:** live picture, sound meter (the white line is the wake-on-sound level), connection dot and volume. | **Stale:** 2 s without a new frame, the picture is greyed out and labelled, so a frozen image is never mistaken for a quiet nursery. |
 | <img src="docs/screenshots/alarm.png" width="400" alt="Red NO SIGNAL screen with a Silence button"> | <img src="docs/screenshots/silenced.png" width="400" alt="Dark red NO SIGNAL screen, silenced"> |
-| **Alarm:** after 10 s without picture or sound, the screen turns red and a tone plays. | **Silenced:** the tone stops; the screen stays red until the signal returns, then the alarm re-arms. |
+| **Alarm:** after 30 s without picture or sound, the screen turns red and a tone plays. | **Silenced:** the tone stops and a red banner replaces the full red screen until the signal returns; then the alarm re-arms. |
 
 `make e2e` regenerates these screenshots.
 
@@ -72,14 +72,17 @@ make deploy ROLE=monitor HOST=lullabyte-monitor.local
 
 Options: `CAMERA_HOST=192.168.1.50` if `.local` names are unreliable on your network, `EXPECT_AUDIO=no` if the camera runs with `AUDIO=none`, and `ROTATE=180` if the display is upside down.
 
-The touch screen should show the camera within a minute. Then test the alarm: unplug the camera's USB cable. After about 10 seconds the monitor should turn red and beep. Tap **Silence**, plug the camera back in, and check that it recovers by itself.
+The touch screen should show the camera within a minute. Then test the alarm: unplug the camera's USB cable. After about 10 seconds the status turns to **No signal** with a red banner, and after about 30 seconds the monitor turns red and beeps. Tap **Silence**, plug the camera back in, and check that it recovers by itself.
 
 ## Using it
 
-- **Screen** sleeps after 60 s. Touch to wake it (that touch doesn't press anything). It also wakes on loud sounds and on an alarm.
-- **Volume:** the − and + buttons. During an alarm, the volume is raised to at least 70% so the tone can't be muted by accident.
-- **Sound meter** on the right shows the nursery level even with the volume down. The white line marks the wake-on-sound level.
-- **Alarm:** a red NO SIGNAL screen plus a tone when the picture, the sound, or the monitor's own browser stops for 10 s. **Silence** stops the tone until the signal comes back; the next failure alarms again. If you switch the camera off during the day, tap Silence once.
+- **Layout:** the picture sits in the middle with nothing on top of it. Left: clock, connection status, **Screen off**. Right: sound meter and volume.
+- **Status** comes from the last new frame: **Live**, **Reconnecting** (no new frame for 3 s, picture greyed out), **No signal** (10 s, with a red banner over the picture).
+- **Screen** sleeps after 60 s, or right away with **Screen off** (a short notice first). Sound, video and the alarm keep running. Touch to wake it: that touch, and any within half a second, doesn't press anything. It also wakes on loud sounds, on No signal and on an alarm.
+- **Volume:** the + and − buttons. During an alarm, the volume is raised to at least 70% so the tone can't be lowered by accident. **At 0 (mute icon) the alarm is visual only:** no tone and no raise.
+- **Sound meter** on the right shows the nursery level even with the volume down. The tick marks the wake-on-sound level (`LULLABYTE_WAKE_DBFS`).
+- **Alarm:** a red NO SIGNAL screen plus a tone when the picture, the sound, or the monitor's own browser stops for 30 s. **Silence** stops the tone and shrinks the alarm to a red banner until the signal comes back, and the screen can sleep again; the next failure alarms again. If you switch the camera off during the day, tap Silence once.
+- **Night brightness:** all interface colours are in the `:root` block at the top of `web/style.css`.
 - **No alarm for the first 90 s after boot**, or until the stream first comes up, whichever is sooner.
 
 ## 4. Read-only mode

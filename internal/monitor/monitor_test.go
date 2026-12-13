@@ -114,7 +114,7 @@ func TestMonitorAlarmFlow(t *testing.T) {
 	}
 
 	// Camera dies: browser keeps posting but counters freeze.
-	for s := 11.0; s <= 22; s++ {
+	for s := 11.0; s <= 42; s++ {
 		r.clk.Set(s)
 		v = r.post("/api/stats", `{"frames_decoded":`+itoa(frames)+`,"audio_packets":`+itoa(frames*3)+`}`)
 	}
@@ -133,7 +133,7 @@ func TestMonitorAlarmFlow(t *testing.T) {
 		t.Fatalf("after silence: %+v tone=%v", v, r.tone.playing)
 	}
 
-	v = r.stream(23, 25, &frames)
+	v = r.stream(43, 45, &frames)
 	if v.State != StateOK || r.tone.playing {
 		t.Fatalf("after recovery: %+v", v)
 	}
@@ -144,7 +144,10 @@ func TestMonitorAlarmsWithoutPosts(t *testing.T) {
 	frames := 0
 	r.stream(1, 10, &frames)
 	// Chromium dies: nothing posts, only the ticker evaluates.
-	v := r.tick(21)
+	if v := r.tick(31); v.State != StateOK {
+		t.Fatalf("alarm before the 30 s stall: %+v", v)
+	}
+	v := r.tick(41)
 	if v.State != StateAlarm || !r.tone.playing || v.Reasons[0] != ReasonNoBrowser {
 		t.Fatalf("%+v tone=%v", v, r.tone.playing)
 	}
@@ -214,5 +217,98 @@ func TestMonitorBadStats(t *testing.T) {
 	resp, err := http.Post(r.srv.URL+"/api/stats", "application/json", strings.NewReader(`not json`))
 	if err != nil || resp.StatusCode != 400 {
 		t.Errorf("got %v %v", resp.StatusCode, err)
+	}
+}
+
+func TestMonitorScreenOffButton(t *testing.T) {
+	r := newRig(t)
+	frames := 0
+	r.stream(1, 5, &frames)
+	r.clk.Set(5.5)
+	if v := r.post("/api/screen-off", `{}`); v.ScreenOn || r.bl.on {
+		t.Fatalf("screen-off: %+v bl=%+v", v, r.bl)
+	}
+	// Video and stats keep flowing; the screen stays off.
+	if v := r.stream(6, 20, &frames); v.ScreenOn || v.State != StateOK {
+		t.Fatalf("while off: %+v", v)
+	}
+	// A touch wakes it and restarts the 60 s timer.
+	r.clk.Set(21)
+	if v := r.post("/api/wake", `{}`); !v.ScreenOn || !r.bl.on {
+		t.Fatal("touch should wake")
+	}
+	if v := r.stream(22, 80, &frames); !v.ScreenOn {
+		t.Error("timer should restart after waking")
+	}
+	if v := r.stream(81, 82, &frames); v.ScreenOn {
+		t.Error("timer should still turn the screen off")
+	}
+
+	// A loud sound wakes a screen turned off by the button.
+	r.post("/api/screen-off", `{}`)
+	r.clk.Set(83)
+	frames += 15
+	if v := r.post("/api/stats", `{"frames_decoded":`+itoa(frames)+`,"audio_packets":`+itoa(frames*3)+`,"level_dbfs":-12}`); !v.ScreenOn {
+		t.Error("loud sound should wake the screen")
+	}
+}
+
+func TestMonitorNoSignalWakesScreen(t *testing.T) {
+	r := newRig(t)
+	frames := 0
+	r.stream(1, 5, &frames)
+	r.post("/api/screen-off", `{}`)
+	// Frames stop; the browser keeps posting.
+	var v View
+	for s := 6.0; s <= 14; s++ {
+		r.clk.Set(s)
+		v = r.post("/api/stats", `{"frames_decoded":`+itoa(frames)+`,"audio_packets":`+itoa(frames*3)+`}`)
+	}
+	if v.ScreenOn {
+		t.Fatal("woke before 10 s without frames")
+	}
+	r.clk.Set(16)
+	if v = r.post("/api/stats", `{"frames_decoded":`+itoa(frames)+`}`); !v.ScreenOn {
+		t.Fatal("no signal should wake the screen")
+	}
+	if v.State != StateOK {
+		t.Errorf("alarm before 30 s: %+v", v)
+	}
+}
+
+func TestMonitorSilencedLetsScreenSleep(t *testing.T) {
+	r := newRig(t)
+	frames := 0
+	r.stream(1, 5, &frames)
+	r.clk.Set(40)
+	if v := r.post("/api/stats", `{"frames_decoded":`+itoa(frames)+`}`); v.State != StateAlarm || !v.ScreenOn {
+		t.Fatalf("want alarm with screen on: %+v", v)
+	}
+	r.post("/api/silence", `{}`)
+	if v := r.tick(99); !v.ScreenOn {
+		t.Error("silence counts as a touch")
+	}
+	if v := r.tick(101); v.ScreenOn || v.State != StateSilenced {
+		t.Errorf("silenced screen should sleep after 60 s: %+v", v)
+	}
+}
+
+func TestMonitorMutedAlarmIsSilent(t *testing.T) {
+	r := newRig(t)
+	r.post("/api/volume", `{"volume":0}`)
+	frames := 0
+	r.stream(1, 5, &frames)
+	v := r.tick(40)
+	if v.State != StateAlarm || !v.ScreenOn {
+		t.Fatalf("want visual alarm: %+v", v)
+	}
+	if r.tone.playing || r.vol.v != 0 || v.Volume != 0 {
+		t.Errorf("muted alarm made sound: tone=%v vol=%d", r.tone.playing, r.vol.v)
+	}
+	// Turning the volume up during the alarm starts the tone.
+	r.clk.Set(41)
+	r.post("/api/volume", `{"volume":10}`)
+	if !r.tone.playing {
+		t.Error("tone should start once the volume is up")
 	}
 }

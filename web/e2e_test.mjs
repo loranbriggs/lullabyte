@@ -64,7 +64,7 @@ const snapshot = () => evaluate(`(async () => {
     if (r.type === 'inbound-rtp' && r.kind === 'video') { s.frames_decoded = r.framesDecoded; s.w = r.frameWidth; s.h = r.frameHeight; s.fps = r.framesPerSecond; }
     if (r.type === 'inbound-rtp' && r.kind === 'audio') s.audio_packets = r.packetsReceived;
   });
-  return { classes: document.body.className, badge: document.getElementById('status').textContent,
+  return { classes: document.body.className, badge: document.getElementById('status').textContent, banner: document.getElementById('banner-text').textContent,
     meter: document.getElementById('meter-fill').style.height, ice: pc ? pc.iceConnectionState : 'none',
     paused: video.paused, muted: video.muted, vw: video.videoWidth, vh: video.videoHeight,
     view, oscillator: !!backupOsc, ...s };
@@ -129,7 +129,7 @@ async function main() {
   check('video size 640x480', s.vw === 640 && s.vh === 480, `${s.vw}x${s.vh}`);
   check('level meter moving (sine tone)', parseFloat(s.meter) > 30, s.meter);
   check('server state ok, not starting', s.view?.state === 'ok' && !s.view?.starting, JSON.stringify(s.view));
-  check('no badge while streaming', !/stale|starting|noserver/.test(s.classes), s.classes);
+  check('status Live while streaming', s.badge === 'Live' && !/stale|starting|noserver|nosignal/.test(s.classes), s.badge + ' ' + s.classes);
   await shot('1-playing');
 
   // B. ffmpeg killed: supervisor restarts it; UI should recover without alarm
@@ -138,16 +138,19 @@ async function main() {
   s = await waitFor('picture back after ffmpeg restart', (s) => s.frames_decoded > 30 && !/stale/.test(s.classes) && s.view?.state === 'ok', 20000);
   check('no alarm for a short ffmpeg restart', s.view?.state === 'ok');
 
-  // C. MediaMTX down for ~25 s: stale -> reconnect attempts -> alarm -> silence -> recovery
+  // C. MediaMTX down for ~45 s: Reconnecting -> No signal -> alarm (30 s) -> silence -> recovery
   log('--- C. stop MediaMTX');
   stop('mediamtx');
-  await waitFor('stale badge within ~3 s', (s) => /stale/.test(s.classes), 5000);
+  await waitFor('Reconnecting within ~3 s', (s) => /stale/.test(s.classes) && s.badge === 'Reconnecting', 5000);
   await shot('2-stale');
-  s = await waitFor('alarm within ~11 s', (s) => s.view?.state === 'alarm', 15000);
+  s = await waitFor('No signal banner within ~10 s', (s) => /nosignal/.test(s.classes) && s.badge === 'No signal' && s.banner === 'No signal from camera', 10000);
+  check('no alarm before 30 s', s.view?.state === 'ok', s.view?.state);
+  await shot('2b-nosignal');
+  s = await waitFor('alarm within ~31 s', (s) => s.view?.state === 'alarm', 25000);
   check('alarm reasons include no video', (s.view?.reasons || []).includes('no video'), JSON.stringify(s.view?.reasons));
   await shot('3-alarm');
   await evaluate(`document.getElementById('silence').click()`);
-  s = await waitFor('silenced after tapping Silence', (s) => s.view?.state === 'alarm-silenced' && /silenced/.test(s.classes), 3000);
+  s = await waitFor('silenced after tapping Silence: banner, not full screen', (s) => s.view?.state === 'alarm-silenced' && /silenced/.test(s.classes) && /nosignal/.test(s.classes) && /Alarm silenced/.test(s.banner), 3000);
   await shot('4-silenced');
   await sleep(5000);
   log('restarting MediaMTX');
@@ -158,7 +161,7 @@ async function main() {
   // D. Go monitor service dies: page shows red and beeps itself
   log('--- D. stop the Go monitor');
   stop('monitor');
-  s = await waitFor('page shows "service not responding" after ~10 s', (s) => /noserver/.test(s.classes), 15000);
+  s = await waitFor('page shows "service not responding" after ~30 s', (s) => /noserver/.test(s.classes), 35000);
   check('page backup beep running', s.oscillator);
   await shot('6-noserver');
   await evaluate(`document.getElementById('silence').click()`);
@@ -169,9 +172,22 @@ async function main() {
   startMon();
   s = await waitFor('page recovers when the service is back', (s) => !/noserver/.test(s.classes) && !s.oscillator, 10000);
 
-  // E. Screen sleep shield: force screen_on=false via the API's view by waiting is slow (60 s);
-  // instead check the shield path by toggling the class the way render() does.
-  log('--- E. volume buttons');
+  // E. Screen off button, then a touch wakes it without pressing anything.
+  log('--- E. screen off button');
+  await waitFor('screen on before the button', (s) => s.view?.screen_on, 5000);
+  await evaluate(`document.getElementById('screen-off').click()`);
+  await sleep(300);
+  s = await snapshot();
+  check('notice shown, screen still on for 1.5 s', /going-dark/.test(s.classes) && s.view?.screen_on, s.classes);
+  await shot('8-screen-off-notice');
+  s = await waitFor('screen off after the notice', (s) => s.view && !s.view.screen_on && /dark/.test(s.classes) && !/going-dark/.test(s.classes), 3000);
+  const f2 = s.frames_decoded; await sleep(1500); s = await snapshot();
+  check('video keeps decoding while the screen is off', s.frames_decoded > f2, `${f2} -> ${s.frames_decoded}`);
+  const shielded = await evaluate(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), document.body.classList.contains('sleeping')`);
+  check('wake touch lands on the shield', shielded);
+  s = await waitFor('touch wakes the screen', (s) => s.view?.screen_on && !s.classes.split(' ').includes('dark'), 3000);
+
+  log('--- F. volume buttons');
   await evaluate(`document.getElementById('vol-up').click()`);
   await sleep(500);
   s = await snapshot();

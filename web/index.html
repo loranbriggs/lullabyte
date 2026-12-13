@@ -7,26 +7,60 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="starting">
-  <video id="video" autoplay playsinline></video>
+  <div id="app">
+    <aside id="left" class="gutter">
+      <div id="clock"></div>
+      <div id="conn" aria-live="polite">
+        <span id="dot" class="dot wait"></span>
+        <span id="status">Connecting</span>
+      </div>
+      <div class="spacer"></div>
+      <button id="screen-off" class="ctl ctl-tall" aria-label="Turn the screen off">
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M3 3l18 18"/></svg>
+        <span class="ctl-label">Screen off</span>
+      </button>
+    </aside>
 
-  <div id="status" class="badge"></div>
+    <main id="stage">
+      <video id="video" autoplay playsinline></video>
+      <div id="banner" role="alert">
+        <svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/></svg>
+        <span id="banner-text">No signal from camera</span>
+      </div>
+    </main>
 
-  <div id="meter" aria-label="Sound level"><div id="meter-fill"></div><div id="meter-wake"></div></div>
-
-  <div id="controls">
-    <span id="dot" class="dot"></span>
-    <button id="vol-down" aria-label="Volume down">−</button>
-    <span id="vol">--</span>
-    <button id="vol-up" aria-label="Volume up">+</button>
+    <aside id="right" class="gutter">
+      <svg class="icon" id="mic" viewBox="0 0 24 24" width="22" height="22" aria-label="Sound level"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      <div id="meter" aria-label="Sound level"><div id="meter-fill"></div><div id="meter-wake" title="Wakes the screen above this level"></div></div>
+      <button id="vol-up" class="ctl" aria-label="Volume up">
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <div id="vol-box">
+        <span id="vol">…</span>
+        <svg class="icon" id="vol-muted" viewBox="0 0 24 24" width="24" height="24" aria-label="Muted"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>
+        <span class="caption">Volume</span>
+      </div>
+      <button id="vol-down" class="ctl" aria-label="Volume down">
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 12h14"/></svg>
+      </button>
+    </aside>
   </div>
 
   <div id="alarm">
     <div class="title">NO SIGNAL</div>
     <div id="alarm-reasons"></div>
+    <div id="alarm-muted">Volume is muted: no alarm sound</div>
     <button id="silence">Silence</button>
-    <div id="silenced-note">Silenced. The alarm re-arms when the signal returns.</div>
   </div>
 
+  <div id="screenoff">
+    <div class="ctl notice">
+      <svg class="icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M3 3l18 18"/></svg>
+      <span>Screen off. Touch anywhere to wake.</span>
+    </div>
+  </div>
+
+  <!-- Catches the touch that wakes a dark screen, so it doesn't press a button. -->
   <div id="shield"></div>
 
   <script src="app.js"></script>
