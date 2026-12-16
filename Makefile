@@ -3,7 +3,7 @@
 #   make test                                    vet + unit tests
 #   make e2e                                     UI in headless Chromium against real services
 #   make build                                   binary for this machine (build/lullabyte)
-#   make deploy ROLE=camera HOST=lullabyte-cam.local [VIDEO=...] [AUDIO=...] [MIC_VOLUME=75]
+#   make deploy ROLE=camera HOST=lullabyte-cam.local [VIDEO=...] [AUDIO=...] [MIC_VOLUME=75] [LEDS=off]
 #   make deploy ROLE=monitor HOST=lullabyte-monitor.local [CAMERA_HOST=...] [EXPECT_AUDIO=no] [ROTATE=180] [MIXER_CARD=...]
 #   make redeploy-ro ROLE=... HOST=user@host [deploy options]
 #                                                read-only mode off, reboot, deploy, read-only on, reboot
@@ -68,7 +68,7 @@ deploy: arm64 $(if $(filter camera,$(ROLE)),$(MEDIAMTX_ARM64))
 	$(if $(filter camera,$(ROLE)),cp $(MEDIAMTX_ARM64) $(STAGE)/mediamtx)
 	ssh $(HOST) 'rm -rf $(REMOTE_DIR) && mkdir -p $(REMOTE_DIR)'
 	scp -rq $(STAGE)/. $(HOST):$(REMOTE_DIR)/
-	ssh -t $(HOST) "sudo env VIDEO='$(VIDEO)' AUDIO='$(AUDIO)' CAMERA_HOST='$(CAMERA_HOST)' EXPECT_AUDIO='$(EXPECT_AUDIO)' ROTATE='$(ROTATE)' MIC_VOLUME='$(MIC_VOLUME)' MIXER_CARD='$(MIXER_CARD)' bash $(REMOTE_DIR)/install.sh $(ROLE)"
+	ssh -t $(HOST) "sudo env VIDEO='$(VIDEO)' AUDIO='$(AUDIO)' CAMERA_HOST='$(CAMERA_HOST)' EXPECT_AUDIO='$(EXPECT_AUDIO)' ROTATE='$(ROTATE)' MIC_VOLUME='$(MIC_VOLUME)' MIXER_CARD='$(MIXER_CARD)' LEDS='$(LEDS)' bash $(REMOTE_DIR)/install.sh $(ROLE)"
 
 # Update a Pi that is in read-only mode: turn the overlay off, reboot, deploy,
 # turn it back on, reboot. sudo on the Pi may ask for a password (twice).

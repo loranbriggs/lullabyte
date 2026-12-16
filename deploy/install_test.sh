@@ -89,6 +89,20 @@ quiet set_mixer_card NoSuchCard
 check "bad MIXER_CARD fails" "$?" "1"
 check "bad MIXER_CARD keeps old value" "$(get_env LULLABYTE_MIXER_CARD)" "Device"
 
+# LEDS=off writes a marked dtparam block under [all]; on removes it; reruns don't pile up.
+CONFIG_TXT=$T/config.txt
+printf 'dtparam=audio=on\n\n[cm5]\ndtoverlay=dwc2,dr_mode=host\n\n[all]\n' >"$CONFIG_TXT"
+set_leds off; set_leds off
+check "LEDS=off: one block" "$(grep -c '>>> lullabyte leds' "$CONFIG_TXT")" "1"
+check "LEDS=off: four dtparams" "$(grep -c '^dtparam=\(act\|pwr\)_led_' "$CONFIG_TXT")" "4"
+check "LEDS=off: after an [all] header" "$(awk '/^\[/{s=$0} /^dtparam=act_led_trigger=none/{print s}' "$CONFIG_TXT")" "[all]"
+check "LEDS=off: other lines kept" "$(grep -c '^dtparam=audio=on$\|^dtoverlay=dwc2' "$CONFIG_TXT")" "2"
+set_leds on
+check "LEDS=on removes the block" "$(grep -c 'led' "$CONFIG_TXT")" "0"
+check "LEDS=on keeps the rest" "$(grep -c '^dtparam=audio=on$\|^dtoverlay=dwc2' "$CONFIG_TXT")" "2"
+set_leds bogus 2>/dev/null; check "LEDS=bogus rejected" "$?" "1"
+CONFIG_TXT=$T/missing.txt; set_leds off 2>/dev/null; check "missing config.txt fails" "$?" "1"
+
 # The ALSA template follows the card's playback subdevice count.
 mkdir -p "$T/asound/Headphones/pcm0p" "$T/asound/Device/pcm0p" "$T/asound/NoInfo"
 printf 'card: 0\nsubdevices_count: 8\n' >"$T/asound/Headphones/pcm0p/info"

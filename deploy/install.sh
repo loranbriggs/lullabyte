@@ -2,8 +2,8 @@
 # Lullabyte installer. `make deploy` copies this folder to the Pi and runs it.
 # Safe to rerun.
 #
-#   sudo [VIDEO=<by-id path>] [AUDIO=<ALSA card>|none] [MIC_VOLUME=<0-100>] ./install.sh camera
-#   sudo [CAMERA_HOST=<host>] [EXPECT_AUDIO=yes|no] [ROTATE=0|180] [MIXER_CARD=<ALSA card>] ./install.sh monitor
+#   sudo [VIDEO=<by-id path>] [AUDIO=<ALSA card>|none] [MIC_VOLUME=<0-100>] [LEDS=off|on] ./install.sh camera
+#   sudo [CAMERA_HOST=<host>] [EXPECT_AUDIO=yes|no] [ROTATE=0|180] [MIXER_CARD=<ALSA card>] [LEDS=off|on] ./install.sh monitor
 set -euo pipefail
 
 ROLE=${1:-}
@@ -18,6 +18,8 @@ CAMERA_HOST=${CAMERA_HOST:-}
 EXPECT_AUDIO=${EXPECT_AUDIO:-}
 ROTATE=${ROTATE:-}
 MIC_VOLUME=${MIC_VOLUME:-}
+LEDS=${LEDS:-}
+CONFIG_TXT=${CONFIG_TXT:-/boot/firmware/config.txt}
 MIXER_CARD=${MIXER_CARD:-}
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -59,6 +61,41 @@ set_env() {
 install_unit() {
   sed "s/@USER@/${KIOSK_USER:-root}/g" "$DIR/systemd/$1" >"/etc/systemd/system/$1"
   chmod 0644 "/etc/systemd/system/$1"
+}
+
+# set_leds <off|on>: turn the Pi board's power and activity LEDs off for good,
+# or back to the defaults. dtparam lines in config.txt apply from every boot
+# (a write to /sys/class/leds is lost at reboot). The lines sit in a marked
+# block under [all], so a rerun replaces them and `on` removes them.
+LED_BEGIN='# >>> lullabyte leds >>>'
+LED_END='# <<< lullabyte leds <<<'
+set_leds() {
+  [[ $1 == off || $1 == on ]] || { printf '\nLEDS=%s: want off or on.\n' "$1" >&2; return 1; }
+  [[ -f $CONFIG_TXT ]] || { printf '\nNo %s on this Pi.\n' "$CONFIG_TXT" >&2; return 1; }
+  local tmp
+  tmp=$(mktemp)
+  sed "/^$LED_BEGIN\$/,/^$LED_END\$/d" "$CONFIG_TXT" >"$tmp"
+  if [[ $1 == off ]]; then
+    printf '%s\n[all]\ndtparam=act_led_trigger=none\ndtparam=act_led_activelow=off\ndtparam=pwr_led_trigger=none\ndtparam=pwr_led_activelow=off\n%s\n' \
+      "$LED_BEGIN" "$LED_END" >>"$tmp"
+  fi
+  # Rewrite in place: keeps the owner and mode, and works on a FAT boot partition.
+  cat "$tmp" >"$CONFIG_TXT"
+  rm -f "$tmp"
+}
+
+# with_boot_writable <command...>: run a command with the boot partition
+# mounted read-write, and put it back read-only if that's how it was.
+with_boot_writable() {
+  local dir ro=0 rc=0
+  dir=$(dirname "$CONFIG_TXT")
+  if findmnt -n -o OPTIONS "$dir" 2>/dev/null | grep -qw ro; then
+    ro=1
+    mount -o remount,rw "$dir" || return 1
+  fi
+  "$@" || rc=$?
+  ((ro)) && mount -o remount,ro "$dir"
+  return "$rc"
 }
 
 # asound_template <card>: which asound.conf template fits an output card. A
@@ -165,6 +202,11 @@ main() {
   command -v iw >/dev/null && iw dev wlan0 set power_save off 2>/dev/null || true
   systemctl daemon-reexec
   systemctl restart systemd-journald
+
+  if [[ -n $LEDS ]]; then
+    with_boot_writable set_leds "$LEDS" || die "Couldn't change the LED setting in $CONFIG_TXT. Rerun make deploy with LEDS=off or LEDS=on."
+    echo "Board LEDs: $LEDS (takes effect at the next reboot)"
+  fi
 
   # ---- camera ----
   if [[ $ROLE == camera ]]; then

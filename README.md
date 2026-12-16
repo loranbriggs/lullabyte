@@ -72,6 +72,8 @@ make deploy ROLE=monitor HOST=lullabyte-monitor.local
 
 Options: `CAMERA_HOST=192.168.1.50` if `.local` names are unreliable on your network, `EXPECT_AUDIO=no` if the camera runs with `AUDIO=none`, `ROTATE=180` if the display is upside down, and `MIXER_CARD=<card>` if the speaker is a USB one (see `aplay -l` on the Pi). That sets the output card for both the alarm and the volume buttons.
 
+**Board LEDs (either Pi):** deploy with `LEDS=off` to turn the red power and green activity LEDs off for good, or `LEDS=on` to restore them. It edits `/boot/firmware/config.txt`, so it survives read-only mode, and takes effect after a reboot (`make redeploy-ro` already reboots). Turning them off through `/sys/class/leds` doesn't last: read-only mode forgets it at every boot.
+
 The touch screen should show the camera within a minute. Then test the alarm: unplug the camera's USB cable. After about 10 seconds the status turns to **No signal** with a red banner, and after about 30 seconds the monitor turns red and beeps. Tap **Silence**, plug the camera back in, and check that it recovers by itself.
 
 ## Using it
