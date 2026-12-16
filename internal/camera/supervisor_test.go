@@ -2,6 +2,7 @@ package camera
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -231,5 +232,62 @@ func TestBuildArgs(t *testing.T) {
 		if !strings.Contains(tsa, want) {
 			t.Errorf("test-source args missing %q:\n%s", want, tsa)
 		}
+	}
+}
+
+func TestSetsMicVolumeBeforeEachStart(t *testing.T) {
+	f := &fakeRunner{modes: []string{"exit"}}
+	s := testSupervisor(t, f)
+	s.Cfg.MicVolume, s.Cfg.MicControl = 75, "Mic"
+	var mu sync.Mutex
+	var sets []string
+	s.SetMic = func(card, control string, pct int) error {
+		mu.Lock()
+		defer mu.Unlock()
+		sets = append(sets, fmt.Sprintf("%s/%s/%d", card, control, pct))
+		return nil
+	}
+	runFor(s, 300*time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	// One set before every start; the last may not have reached ffmpeg yet.
+	if n := len(sets) - len(f.Calls()); len(sets) < 2 || n < 0 || n > 1 {
+		t.Fatalf("%d sets for %d starts", len(sets), len(f.Calls()))
+	}
+	if sets[0] != "Mic/Mic/75" {
+		t.Errorf("set %q", sets[0])
+	}
+}
+
+func TestMicVolumeSkipped(t *testing.T) {
+	cases := map[string]func(*Supervisor){
+		"unset":       func(s *Supervisor) { s.Cfg.MicVolume = -1 },
+		"audio none":  func(s *Supervisor) { s.Cfg.MicVolume, s.Cfg.AudioDevice = 75, "none" },
+		"mic missing": func(s *Supervisor) { s.Cfg.MicVolume = 75; s.AudioPresent = func(string) bool { return false } },
+		"test source": func(s *Supervisor) { s.Cfg.MicVolume, s.Cfg.AudioDevice = 75, TestAudioSource },
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeRunner{modes: []string{"run"}}
+			s := testSupervisor(t, f)
+			var n atomic.Int32
+			s.SetMic = func(string, string, int) error { n.Add(1); return nil }
+			setup(s)
+			runFor(s, 150*time.Millisecond)
+			if n.Load() != 0 {
+				t.Errorf("SetMic called %d times", n.Load())
+			}
+		})
+	}
+}
+
+func TestMicVolumeFailureDoesNotStopStreaming(t *testing.T) {
+	f := &fakeRunner{modes: []string{"run"}}
+	s := testSupervisor(t, f)
+	s.Cfg.MicVolume = 75
+	s.SetMic = func(string, string, int) error { return errors.New("no such control") }
+	runFor(s, 150*time.Millisecond)
+	if len(f.Calls()) == 0 {
+		t.Error("ffmpeg should still start when the mic volume can't be set")
 	}
 }

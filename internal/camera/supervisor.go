@@ -27,6 +27,7 @@ type Supervisor struct {
 	VideoPresent func(path string) bool
 	AudioPresent func(id string) bool
 	SetControls  func(path string)
+	SetMic       func(card, control string, pct int) error
 
 	MinBackoff  time.Duration // default 1s
 	MaxBackoff  time.Duration // default 10s
@@ -55,6 +56,9 @@ func (s *Supervisor) defaults() {
 	}
 	if s.SetControls == nil {
 		s.SetControls = setCameraControls
+	}
+	if s.SetMic == nil {
+		s.SetMic = func(card, control string, pct int) error { return SetMicVolume(amixer, card, control, pct) }
 	}
 	if s.MinBackoff == 0 {
 		s.MinBackoff = time.Second
@@ -92,6 +96,13 @@ func (s *Supervisor) Run(ctx context.Context) {
 			}
 			if s.Cfg.VideoDevice != TestVideoSource {
 				s.SetControls(s.Cfg.VideoDevice)
+			}
+			if withAudio && s.Cfg.MicVolume >= 0 && s.Cfg.AudioDevice != TestAudioSource {
+				if err := s.SetMic(s.Cfg.AudioDevice, s.Cfg.MicControl, s.Cfg.MicVolume); err != nil {
+					s.Log.Error("couldn't set the microphone volume; check LULLABYTE_MIC_CONTROL", "card", s.Cfg.AudioDevice, "control", s.Cfg.MicControl, "err", err)
+				} else {
+					s.Log.Info("microphone volume set", "card", s.Cfg.AudioDevice, "control", s.Cfg.MicControl, "percent", s.Cfg.MicVolume)
+				}
 			}
 			start := time.Now()
 			reason := s.runOnce(ctx, withAudio)

@@ -59,6 +59,24 @@ func TestDefaults(t *testing.T) {
 	if !c.ExpectAudio || !c.AudioEnabled() {
 		t.Error("audio should be expected and enabled by default")
 	}
+	if c.MicVolume != -1 || c.MicControl != "Mic" {
+		t.Errorf("mic defaults: %d %q", c.MicVolume, c.MicControl)
+	}
+}
+
+func TestMicVolume(t *testing.T) {
+	c, err := FromMap(map[string]string{"LULLABYTE_MIC_VOLUME": "75", "LULLABYTE_MIC_CONTROL": "Capture"})
+	if err != nil || c.MicVolume != 75 || c.MicControl != "Capture" {
+		t.Fatalf("got %d %q, err %v", c.MicVolume, c.MicControl, err)
+	}
+	if c, err = FromMap(map[string]string{"LULLABYTE_MIC_VOLUME": "0"}); err != nil || c.MicVolume != 0 {
+		t.Errorf("0 should be a real setting: %d, err %v", c.MicVolume, err)
+	}
+	for _, bad := range []string{"101", "-1", "loud"} {
+		if _, err := FromMap(map[string]string{"LULLABYTE_MIC_VOLUME": bad}); err == nil {
+			t.Errorf("MIC_VOLUME=%q accepted", bad)
+		}
+	}
 }
 
 func TestFromMap(t *testing.T) {

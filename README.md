@@ -60,7 +60,7 @@ make deploy ROLE=camera HOST=lullabyte-cam.local \
   VIDEO=/dev/v4l/by-id/usb-ELP_USB_Camera-video-index0 AUDIO=C925e
 ```
 
-The choice is saved on the Pi, and later deploys keep it unless you pass `VIDEO=` or `AUDIO=` again. `AUDIO=none` runs video only. To see what's plugged in, run `lullabyte devices` on the camera Pi.
+The choice is saved on the Pi, and later deploys keep it unless you pass `VIDEO=` or `AUDIO=` again. `AUDIO=none` runs video only. Some USB mics come up with their capture volume at 0%, which streams silence: pass `MIC_VOLUME=75` (0 to 100) and the camera sets it every time it starts, so it survives read-only mode. To see what's plugged in, run `lullabyte devices` on the camera Pi.
 
 **Check it:** open `http://lullabyte-cam.local:8889/nursery` on a laptop or phone. You should see and hear the nursery.
 
@@ -70,7 +70,7 @@ The choice is saved on the Pi, and later deploys keep it unless you pass `VIDEO=
 make deploy ROLE=monitor HOST=lullabyte-monitor.local
 ```
 
-Options: `CAMERA_HOST=192.168.1.50` if `.local` names are unreliable on your network, `EXPECT_AUDIO=no` if the camera runs with `AUDIO=none`, and `ROTATE=180` if the display is upside down.
+Options: `CAMERA_HOST=192.168.1.50` if `.local` names are unreliable on your network, `EXPECT_AUDIO=no` if the camera runs with `AUDIO=none`, `ROTATE=180` if the display is upside down, and `MIXER_CARD=<card>` if the speaker is a USB one (see `aplay -l` on the Pi). That sets the output card for both the alarm and the volume buttons.
 
 The touch screen should show the camera within a minute. Then test the alarm: unplug the camera's USB cable. After about 10 seconds the status turns to **No signal** with a red banner, and after about 30 seconds the monitor turns red and beeps. Tap **Silence**, plug the camera back in, and check that it recovers by itself.
 

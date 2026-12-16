@@ -35,6 +35,8 @@ type Config struct {
 	VideoBitrate int    // kbit/s
 	VideoEncoder string // ffmpeg encoder; h264_v4l2m2m on the Pi, libx264 for laptop testing
 	AudioBitrate int    // kbit/s
+	MicVolume    int    // capture volume in percent, -1 = leave the mic as it is
+	MicControl   string // ALSA capture control of the mic card
 	RTSPURL      string
 	StallTimeout time.Duration // restart ffmpeg after this long without a new frame
 
@@ -68,6 +70,8 @@ func Defaults() Config {
 		VideoBitrate:   1000,
 		VideoEncoder:   "h264_v4l2m2m",
 		AudioBitrate:   32,
+		MicVolume:      -1,
+		MicControl:     "Mic",
 		RTSPURL:        "rtsp://127.0.0.1:8554/" + StreamPath,
 		StallTimeout:   5 * time.Second,
 		CameraHost:     "lullabyte-cam.local",
@@ -156,6 +160,8 @@ func FromMap(m map[string]string) (Config, error) {
 	p.intRange("LULLABYTE_VIDEO_BITRATE_KBPS", &c.VideoBitrate, 100, 10000)
 	p.str("LULLABYTE_VIDEO_ENCODER", &c.VideoEncoder)
 	p.intRange("LULLABYTE_AUDIO_BITRATE_KBPS", &c.AudioBitrate, 8, 256)
+	p.intRange("LULLABYTE_MIC_VOLUME", &c.MicVolume, 0, 100)
+	p.str("LULLABYTE_MIC_CONTROL", &c.MicControl)
 	p.str("LULLABYTE_RTSP_URL", &c.RTSPURL)
 	p.seconds("LULLABYTE_FFMPEG_STALL_SECONDS", &c.StallTimeout)
 

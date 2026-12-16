@@ -2,8 +2,8 @@
 # Lullabyte installer. `make deploy` copies this folder to the Pi and runs it.
 # Safe to rerun.
 #
-#   sudo [VIDEO=<by-id path>] [AUDIO=<ALSA card>|none] ./install.sh camera
-#   sudo [CAMERA_HOST=<host>] [EXPECT_AUDIO=yes|no] [ROTATE=0|180] ./install.sh monitor
+#   sudo [VIDEO=<by-id path>] [AUDIO=<ALSA card>|none] [MIC_VOLUME=<0-100>] ./install.sh camera
+#   sudo [CAMERA_HOST=<host>] [EXPECT_AUDIO=yes|no] [ROTATE=0|180] [MIXER_CARD=<ALSA card>] ./install.sh monitor
 set -euo pipefail
 
 ROLE=${1:-}
@@ -17,6 +17,8 @@ AUDIO=${AUDIO:-}
 CAMERA_HOST=${CAMERA_HOST:-}
 EXPECT_AUDIO=${EXPECT_AUDIO:-}
 ROTATE=${ROTATE:-}
+MIC_VOLUME=${MIC_VOLUME:-}
+MIXER_CARD=${MIXER_CARD:-}
 
 say() { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
@@ -57,6 +59,27 @@ set_env() {
 install_unit() {
   sed "s/@USER@/${KIOSK_USER:-root}/g" "$DIR/systemd/$1" >"/etc/systemd/system/$1"
   chmod 0644 "/etc/systemd/system/$1"
+}
+
+# set_mic_volume <percent>: save the camera mic's capture volume (0-100).
+set_mic_volume() {
+  if [[ ! $1 =~ ^[0-9]+$ ]] || (($1 > 100)); then
+    printf '\nMIC_VOLUME=%s: want a whole number from 0 to 100.\n' "$1" >&2
+    return 1
+  fi
+  set_env LULLABYTE_MIC_VOLUME "$1"
+  echo "Mic volume: $1%"
+}
+
+# set_mixer_card <card>: save the monitor's output card, if it's plugged in.
+set_mixer_card() {
+  if [[ ! -e $ASOUND/$1 ]]; then
+    printf '\nMIXER_CARD=%s is not on this Pi. Sound cards:\n' "$1" >&2
+    cat "$ASOUND/cards" >&2
+    return 1
+  fi
+  set_env LULLABYTE_MIXER_CARD "$1"
+  echo "Output card: $1"
 }
 
 # pin <video|audio> <passed value> <env key>: see Deploy in plan.md.
@@ -144,6 +167,10 @@ main() {
   Example: make deploy ROLE=camera HOST=$(hostname).local VIDEO=/dev/v4l/by-id/<name>-video-index0 AUDIO=<card>"
     fi
 
+    if [[ -n $MIC_VOLUME ]]; then
+      set_mic_volume "$MIC_VOLUME" || die "Rerun make deploy with MIC_VOLUME=<0-100>"
+    fi
+
     say "MediaMTX"
     install -m 0755 "$DIR/mediamtx" "$BIN/mediamtx"
     install -m 0644 "$DIR/mediamtx.yml" /etc/lullabyte/mediamtx.yml
@@ -166,6 +193,9 @@ main() {
     [[ -n $CAMERA_HOST ]] && set_env LULLABYTE_CAMERA_HOST "$CAMERA_HOST" && echo "Camera host: $CAMERA_HOST"
     [[ -n $EXPECT_AUDIO ]] && set_env LULLABYTE_EXPECT_AUDIO "$EXPECT_AUDIO" && echo "Expect audio: $EXPECT_AUDIO"
     [[ -n $ROTATE ]] && set_env LULLABYTE_SCREEN_ROTATE "$ROTATE" && echo "Screen rotation: $ROTATE"
+    if [[ -n $MIXER_CARD ]]; then
+      set_mixer_card "$MIXER_CARD" || die "Rerun make deploy with MIXER_CARD=<one of these>"
+    fi
 
     for g in video audio render input; do
       getent group "$g" >/dev/null && usermod -aG "$g" "$KIOSK_USER"

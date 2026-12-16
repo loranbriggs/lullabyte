@@ -72,6 +72,23 @@ check "set_env special chars" "$(get_env LULLABYTE_CAMERA_HOST)" 'x|y&z\w'
 check "set_env no duplicates" "$(grep -c '^LULLABYTE_CAMERA_HOST=' "$ENV_FILE")" "1"
 check "template comments kept" "$(grep -c '^#LULLABYTE_VIDEO_FPS=' "$ENV_FILE")" "1"
 
+# MIC_VOLUME and MIXER_CARD are validated before they're saved.
+quiet set_mic_volume 75
+check "MIC_VOLUME saved" "$(get_env LULLABYTE_MIC_VOLUME)" "75"
+quiet set_mic_volume 0
+check "MIC_VOLUME=0 accepted" "$(get_env LULLABYTE_MIC_VOLUME)" "0"
+for bad in 101 -5 loud 7.5 ""; do
+  quiet set_mic_volume "$bad"
+  check "MIC_VOLUME='$bad' rejected" "$? $(get_env LULLABYTE_MIC_VOLUME)" "1 0"
+done
+mkdir -p "$T/asound/Device"
+printf ' 0 [Device ]: USB-Audio\n' >"$T/asound/cards"
+quiet set_mixer_card Device
+check "MIXER_CARD saved" "$(get_env LULLABYTE_MIXER_CARD)" "Device"
+quiet set_mixer_card NoSuchCard
+check "bad MIXER_CARD fails" "$?" "1"
+check "bad MIXER_CARD keeps old value" "$(get_env LULLABYTE_MIXER_CARD)" "Device"
+
 # Blank cursor theme: a valid 1x1 fully transparent XCursor file.
 blank_cursor_theme "$T/cursors"
 cur=$T/cursors/default/cursors/default
