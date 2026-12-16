@@ -89,6 +89,15 @@ quiet set_mixer_card NoSuchCard
 check "bad MIXER_CARD fails" "$?" "1"
 check "bad MIXER_CARD keeps old value" "$(get_env LULLABYTE_MIXER_CARD)" "Device"
 
+# The ALSA template follows the card's playback subdevice count.
+mkdir -p "$T/asound/Headphones/pcm0p" "$T/asound/Device/pcm0p" "$T/asound/NoInfo"
+printf 'card: 0\nsubdevices_count: 8\n' >"$T/asound/Headphones/pcm0p/info"
+printf 'card: 1\nsubdevices_count             : 1\n' >"$T/asound/Device/pcm0p/info"
+check "headphone jack: direct" "$(asound_template Headphones)" "asound.conf"
+check "single-subdevice USB card: dmix" "$(asound_template Device)" "asound-dmix.conf"
+check "unknown card: direct" "$(asound_template NoInfo)" "asound.conf"
+check "both templates fill the card" "$(for f in asound asound-dmix; do sed 's/@CARD@/X/g' "$(dirname "$0")/system/$f.conf" | grep -c '@'; done | xargs)" "0 0"
+
 # Blank cursor theme: a valid 1x1 fully transparent XCursor file.
 blank_cursor_theme "$T/cursors"
 cur=$T/cursors/default/cursors/default

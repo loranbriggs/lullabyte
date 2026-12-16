@@ -122,7 +122,7 @@ Idempotent, and refuses to run while the overlay filesystem is active.
 - **Turns off Wi-Fi power saving.** It's on by default on the Pi and causes latency spikes and dropouts.
 - **Enables the hardware watchdog** (`RuntimeWatchdogSec=15` in systemd). A hung kernel then reboots instead of leaving a silent monitor.
 - journald `Storage=volatile`, `RuntimeMaxUse=32M`.
-- Monitor: ALSA default pointed straight at the headphone card, which mixes Chromium and the alarm tone in hardware (no dmix: it stalled on the Pi), plus the backlight udev rule.
+- Monitor: ALSA default pointed at the output card. The headphone jack mixes Chromium and the alarm tone in hardware (no dmix: it stalled on the Pi). A USB speaker with one playback subdevice gets dmix, or the tone can't open it. Plus the backlight udev rule.
 
 ## Read-only mode
 
@@ -187,7 +187,7 @@ Makefile                  # build, test, deploy, dev-camera, dev-monitor
 | Capture format CPU cost | Measure ffmpeg CPU for MJPEG vs YUYV at 640x480@15 into `h264_v4l2m2m` | Lower resolution |
 | Reconnect shows video fast | Reload the page mid-stream; video should appear within ~2 s (SPS/PPS sent at keyframes) | `-bsf:v dump_extra` |
 | Two USB devices on a Pi 3B (bandwidth, power) | Stream video and capture the mic together for 30 min; check `get_throttled` | Powered hub, or a camera with its own mic |
-| Audio output shared by Chromium and `aplay` | Play the stream and the tone at the same time | Hardware subdevices (dmix stalled on the Pi) |
+| Audio output shared by Chromium and `aplay` | Play the stream and the tone at the same time | Hardware subdevices on the headphone jack (dmix stalled there); dmix for one-subdevice USB speakers |
 | cage as a systemd service | Kiosk starts on boot with no login, restarts after `kill` | seatd, or autologin on tty1 |
 | 7" display under KMS | Auto-detect, touch, backlight sysfs path | `dtoverlay=vc4-kms-dsi-7inch` |
 | Low-light frame rate | Cover the lens / dark room; fps stays at target | Lower target fps |

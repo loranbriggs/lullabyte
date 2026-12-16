@@ -61,6 +61,16 @@ install_unit() {
   chmod 0644 "/etc/systemd/system/$1"
 }
 
+# asound_template <card>: which asound.conf template fits an output card. A
+# card with several playback subdevices (the Pi's headphone jack) mixes
+# Chromium and the alarm tone in hardware, and dmix stalled on it. A card with
+# one subdevice (most USB speakers) needs dmix, or the tone can't open it.
+asound_template() {
+  local n
+  n=$(sed -n 's/^subdevices_count *: *//p' "$ASOUND/$1/pcm0p/info" 2>/dev/null | head -n1)
+  if [[ $n == 1 ]]; then echo asound-dmix.conf; else echo asound.conf; fi
+}
+
 # set_mic_volume <percent>: save the camera mic's capture volume (0-100).
 set_mic_volume() {
   if [[ ! $1 =~ ^[0-9]+$ ]] || (($1 > 100)); then
@@ -209,7 +219,9 @@ main() {
       cp /etc/asound.conf /etc/asound.conf.before-lullabyte
       echo "Saved the old /etc/asound.conf as /etc/asound.conf.before-lullabyte"
     fi
-    sed "s/@CARD@/$CARD/g" "$DIR/system/asound.conf" >/etc/asound.conf
+    TEMPLATE=$(asound_template "$CARD")
+    sed "s/@CARD@/$CARD/g" "$DIR/system/$TEMPLATE" >/etc/asound.conf
+    echo "Audio output: card $CARD ($TEMPLATE)"
     [[ -e /proc/asound/$CARD ]] || warn "ALSA card '$CARD' not found. Cards: $(tr '\n' ' ' </proc/asound/cards)"
 
     install -m 0644 "$DIR/system/90-lullabyte-backlight.rules" /etc/udev/rules.d/
