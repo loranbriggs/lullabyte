@@ -53,7 +53,7 @@ func TestDefaults(t *testing.T) {
 	if c.VideoWidth != 640 || c.VideoHeight != 480 || c.VideoFPS != 15 {
 		t.Errorf("video defaults: %dx%d@%d", c.VideoWidth, c.VideoHeight, c.VideoFPS)
 	}
-	if c.WHEPURL != "http://lullabyte-cam.local:8889/nursery/whep" {
+	if c.WHEPURL != "http://lullabyte-camera.local:8889/nursery/whep" {
 		t.Errorf("WHEPURL = %q", c.WHEPURL)
 	}
 	if !c.ExpectAudio || !c.AudioEnabled() {

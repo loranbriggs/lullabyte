@@ -30,17 +30,17 @@ A dev machine (Linux or macOS) with `make`, `ssh`, `curl` and [Go](https://go.de
 
 With [Raspberry Pi Imager](https://www.raspberrypi.com/software/), flash **Raspberry Pi OS Lite (64-bit)** to each card. In Imager's settings, set:
 
-- hostname: `lullabyte-cam` for the camera, `lullabyte-monitor` for the monitor
+- hostname: `lullabyte-camera` for the camera, `lullabyte-monitor` for the monitor
 - a username, your Wi-Fi, and SSH with your public key
 
-Boot both and check that `ssh lullabyte-cam.local` and `ssh lullabyte-monitor.local` work. Give both Pis a DHCP reservation on your router if you can.
+Boot both and check that `ssh lullabyte-camera.local` and `ssh lullabyte-monitor.local` work. Give both Pis a DHCP reservation on your router if you can.
 
 ## 2. Deploy the camera
 
 Plug in the camera and the mic, then from this repo:
 
 ```
-make deploy ROLE=camera HOST=lullabyte-cam.local
+make deploy ROLE=camera HOST=lullabyte-camera.local
 ```
 
 This builds the program, copies it to the Pi with a pinned MediaMTX release, installs packages and starts the services. The first run takes several minutes (apt).
@@ -56,13 +56,13 @@ Several video devices found. Rerun with VIDEO=<one of these>:
 Rerun with your choice:
 
 ```
-make deploy ROLE=camera HOST=lullabyte-cam.local \
+make deploy ROLE=camera HOST=lullabyte-camera.local \
   VIDEO=/dev/v4l/by-id/usb-ELP_USB_Camera-video-index0 AUDIO=C925e
 ```
 
 The choice is saved on the Pi, and later deploys keep it unless you pass `VIDEO=` or `AUDIO=` again. `AUDIO=none` runs video only. Some USB mics come up with their capture volume at 0%, which streams silence: pass `MIC_VOLUME=75` (0 to 100) and the camera sets it every time it starts, so it survives read-only mode. To see what's plugged in, run `lullabyte devices` on the camera Pi.
 
-**Check it:** open `http://lullabyte-cam.local:8889/nursery` on a laptop or phone. You should see and hear the nursery.
+**Check it:** open `http://lullabyte-camera.local:8889/nursery` on a laptop or phone. You should see and hear the nursery.
 
 ## 3. Deploy the monitor
 
@@ -109,6 +109,26 @@ make redeploy-ro ROLE=monitor HOST=lullabyte@lullabyte-monitor.local
 
 It turns read-only mode off, reboots, deploys, turns read-only mode back on, and reboots again. Give `HOST` as `user@host` unless your SSH config sets the user. sudo on the Pi may ask for your password twice. If the deploy fails, the Pi stays writable, so you can fix the problem and run it again.
 
+## Android app
+
+<img src="docs/screenshots/android-icon.png" width="96" alt="App icon: a sleeping moon in a nightcap"> <img src="docs/screenshots/android.png" width="480" alt="The app in landscape: picture, status, sound meter and volume">
+
+`android/` is a companion app that turns any phone or tablet with Android 8 or newer into an extra monitor, on the same network as the camera. **It has no alarm:** it only shows and plays the stream. Keep the bedside monitor as the one that wakes you.
+
+Connect the device over adb (USB or wireless), then:
+
+```
+make android-install                  # DEVICE=<serial from `adb devices`> if several are connected
+```
+
+This needs JDK 17 and the Android SDK (`ANDROID_HOME`, default `~/Android/Sdk`). `make android` runs the unit tests and lint and leaves the APK in `android/app/build/outputs/apk/debug/`.
+
+- **Camera:** it connects to `lullabyte-camera.local`. To use another name or IP address, tap the sliders button.
+- **Leaving the app** shrinks it to picture-in-picture. Closing that window, or turning the screen off, leaves the sound playing.
+- **To stop it,** press **Stop** in its notification. That notification also shows the connection state. It never makes a sound.
+- **Status** works as on the monitor: **Live**, **Reconnecting** (picture dimmed after 3 s without a new frame), **No signal** (10 s). "No sound from camera" appears if only the sound stops.
+- **Volume** is the device's media volume. The meter shows the nursery level even when that's at zero.
+
 ## Settings
 
 Settings live in `/etc/lullabyte/lullabyte.env` on each Pi. The file lists every option with its default. Most people never need to change them. After editing (read-only mode off), restart with `sudo systemctl restart lullabyte-camera` or `sudo systemctl restart lullabyte-monitor`.
@@ -117,7 +137,7 @@ Settings live in `/etc/lullabyte/lullabyte.env` on each Pi. The file lists every
 
 | Symptom | Look at |
 |---|---|
-| Monitor red, "no video" | Camera Pi: `journalctl -u lullabyte-camera -u mediamtx -n 50`. Does `http://lullabyte-cam.local:8889/nursery` play on a laptop? |
+| Monitor red, "no video" | Camera Pi: `journalctl -u lullabyte-camera -u mediamtx -n 50`. Does `http://lullabyte-camera.local:8889/nursery` play on a laptop? |
 | "Camera not found" in the camera log | The pinned camera is unplugged or changed. `lullabyte devices`, then redeploy with `VIDEO=`. |
 | Picture but "no sound" alarm | Mic unplugged (the camera keeps sending video and the monitor alarms on sound), or the camera runs `AUDIO=none` but the monitor still expects audio: redeploy the monitor with `EXPECT_AUDIO=no`. |
 | Stream drops on Wi-Fi | Signal strength (`iw dev wlan0 link`); 2.4 GHz only on the Pi 3B. |

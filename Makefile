@@ -3,12 +3,14 @@
 #   make test                                    vet + unit tests
 #   make e2e                                     UI in headless Chromium against real services
 #   make build                                   binary for this machine (build/lullabyte)
-#   make deploy ROLE=camera HOST=lullabyte-cam.local [VIDEO=...] [AUDIO=...] [MIC_VOLUME=75] [LEDS=off]
+#   make deploy ROLE=camera HOST=lullabyte-camera.local [VIDEO=...] [AUDIO=...] [MIC_VOLUME=75] [LEDS=off]
 #   make deploy ROLE=monitor HOST=lullabyte-monitor.local [CAMERA_HOST=...] [EXPECT_AUDIO=no] [ROTATE=180] [MIXER_CARD=...]
 #   make redeploy-ro ROLE=... HOST=user@host [deploy options]
 #                                                read-only mode off, reboot, deploy, read-only on, reboot
 #   make dev-camera / make dev-monitor           run both roles on this machine (see README);
 #                                                the alarm is silent unless ALARM_DEVICE=default
+#   make android                                 Android app: unit tests, lint, debug APK
+#   make android-install [DEVICE=<adb serial>]   build and install it on a connected device
 
 GO ?= $(shell command -v go 2>/dev/null || echo $(HOME)/.local/go/bin/go)
 VERSION ?= $(shell date +%Y%m%d-%H%M%S)
@@ -19,8 +21,11 @@ MEDIAMTX_ARM64 := $(CACHE)/mediamtx-$(MEDIAMTX_VERSION)-linux-arm64/mediamtx
 MEDIAMTX_HOST := $(CACHE)/mediamtx-$(MEDIAMTX_VERSION)-linux-amd64/mediamtx
 STAGE := build/stage-$(ROLE)
 REMOTE_DIR := /tmp/lullabyte-deploy
+export ANDROID_HOME ?= $(HOME)/Android/Sdk
+ADB := $(ANDROID_HOME)/platform-tools/adb
+APK := android/app/build/outputs/apk/debug/app-debug.apk
 
-.PHONY: build arm64 test e2e deploy redeploy-ro dev-camera dev-monitor clean
+.PHONY: build arm64 test e2e deploy redeploy-ro dev-camera dev-monitor android android-install clean
 
 # $(call wait_root,ext4|overlay): wait until HOST is back up with its root on that filesystem.
 define wait_root
@@ -60,7 +65,7 @@ $(CACHE)/mediamtx-$(MEDIAMTX_VERSION)-linux-%/mediamtx:
 
 deploy: arm64 $(if $(filter camera,$(ROLE)),$(MEDIAMTX_ARM64))
 	@case "$(ROLE)" in camera|monitor) ;; *) echo "usage: make deploy ROLE=camera|monitor HOST=<host> [VIDEO=...] [AUDIO=...]"; exit 2;; esac
-	@test -n "$(HOST)" || { echo "HOST is required, e.g. HOST=lullabyte-cam.local"; exit 2; }
+	@test -n "$(HOST)" || { echo "HOST is required, e.g. HOST=lullabyte-camera.local"; exit 2; }
 	@arch=$$(ssh $(HOST) uname -m) && test "$$arch" = aarch64 || { echo "$(HOST) is '$$arch', expected aarch64 (64-bit Raspberry Pi OS)"; exit 1; }
 	rm -rf $(STAGE) && mkdir -p $(STAGE)
 	cp -r deploy/install.sh deploy/kiosk.sh deploy/lullabyte.env deploy/mediamtx.yml deploy/system deploy/systemd $(STAGE)/
@@ -104,6 +109,13 @@ dev-monitor: build
 	@echo "Open http://127.0.0.1:18080 in Chrome. Ctrl-C to stop."
 	LULLABYTE_CONFIG=/dev/null LULLABYTE_LISTEN=127.0.0.1:18080 LULLABYTE_CAMERA_HOST=127.0.0.1 \
 	  LULLABYTE_ALARM_DEVICE=$${ALARM_DEVICE:-null} ./build/lullabyte monitor
+
+android:
+	cd android && ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug
+
+android-install:
+	cd android && ./gradlew --console=plain assembleDebug
+	$(ADB) $(if $(DEVICE),-s $(DEVICE)) install -r $(APK)
 
 clean:
 	rm -rf build

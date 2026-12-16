@@ -84,3 +84,11 @@ Not verified yet (first things to watch on hardware):
 - [ ] [HW] 72 h in read-only mode; track RAM, overlay usage, temps, and alarm/restart counts from the journal (`journalctl -u lullabyte-monitor | grep ALARM`, `journalctl -u lullabyte-camera | grep restarting`)
 - [ ] [HW] Pull power on each unit 10+ times; confirm a clean boot and recovery every time
 - [ ] Record the results in `docs/soak.md`; fix anything found
+
+## Android app
+
+- [x] Viewer app with no alarm: WHEP playback, status, sound meter, volume, camera address setting, icon
+- [x] Foreground service with notification, and picture-in-picture
+- [x] Unit tests; outage, recovery, picture-in-picture and Stop checked on an emulator with the test camera
+- [x] Pixel Tablet with the real camera: live picture, picture-in-picture, sound with the screen off and in forced Doze
+- [ ] [HW] Overnight run with the screen off, on battery

@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Lullabyte</string>
+    <string name="channel">Monitoring</string>
+    <string name="notification_live">Listening to the nursery</string>
+    <string name="stopped_by_system">Monitoring stopped. Tap to start again.</string>
+    <string name="stop">Stop</string>
+    <string name="live">Live</string>
+    <string name="connecting">Connecting</string>
+    <string name="reconnecting">Reconnecting</string>
+    <string name="no_signal">No signal</string>
+    <string name="no_signal_from_camera">No signal from camera</string>
+    <string name="no_sound">No sound from camera</string>
+    <string name="volume">Volume</string>
+    <string name="muted">Muted</string>
+    <string name="volume_up">Volume up</string>
+    <string name="volume_down">Volume down</string>
+    <string name="sound_level">Sound level</string>
+    <string name="settings">Settings</string>
+    <string name="camera_address">Camera address</string>
+    <string name="camera_address_help">Host name or IP address of the camera on your network.</string>
+    <string name="bad_address">Not a valid address</string>
+    <string name="save">Save</string>
+</resources>

@@ -74,7 +74,7 @@ func Defaults() Config {
 		MicControl:     "Mic",
 		RTSPURL:        "rtsp://127.0.0.1:8554/" + StreamPath,
 		StallTimeout:   5 * time.Second,
-		CameraHost:     "lullabyte-cam.local",
+		CameraHost:     "lullabyte-camera.local",
 		ListenAddr:     "127.0.0.1:8080",
 		ExpectAudio:    true,
 		AlarmStall:     30 * time.Second,

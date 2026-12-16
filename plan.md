@@ -12,7 +12,7 @@ A self-hosted baby monitor built from two Raspberry Pi 3 Model B boards. One Pi 
 ## Non-goals (v1)
 
 - Recording, playback, remote access, two-way talk, sensors, multiple cameras, authentication
-- Phone viewing (MediaMTX's built-in WebRTC page at `http://<camera>:8889/nursery` already works for a quick look from a laptop or phone)
+- Alarms on phones (the Android app in `android/` only plays the stream; without it, MediaMTX's built-in WebRTC page at `http://<camera>:8889/nursery` works for a quick look from a laptop or phone)
 - Public repo / curl install
 - Runtime settings UI beyond volume (everything else is config set at install time)
 
@@ -99,7 +99,7 @@ Plain HTML/CSS/JS, no framework, no build step, 800x480 landscape with big touch
 `/etc/lullabyte/lullabyte.env`, plain `KEY=value` (systemd syntax: `#` comments only at line start), read by Go. `LULLABYTE_*` environment variables override it, which is how the dev targets work. `deploy/lullabyte.env` is the template and lists every key. The main ones:
 
 ```
-LULLABYTE_CAMERA_HOST=lullabyte-cam.local
+LULLABYTE_CAMERA_HOST=lullabyte-camera.local
 LULLABYTE_VIDEO_DEVICE=/dev/v4l/by-id/usb-ELP_...-video-index0
 LULLABYTE_AUDIO_DEVICE=C925e
 LULLABYTE_EXPECT_AUDIO=yes
@@ -130,10 +130,10 @@ After setup, enable Raspberry Pi OS's overlay filesystem and read-only boot part
 
 ## Deploy (from the dev machine)
 
-Prerequisite per Pi: flash Raspberry Pi OS Lite (64-bit) with Imager, setting Wi-Fi, SSH key, user and hostname (`lullabyte-cam` / `lullabyte-monitor`).
+Prerequisite per Pi: flash Raspberry Pi OS Lite (64-bit) with Imager, setting Wi-Fi, SSH key, user and hostname (`lullabyte-camera` / `lullabyte-monitor`).
 
 ```
-make deploy ROLE=camera  HOST=lullabyte-cam.local
+make deploy ROLE=camera  HOST=lullabyte-camera.local
 make deploy ROLE=monitor HOST=lullabyte-monitor.local
 ```
 
@@ -146,12 +146,12 @@ make deploy ROLE=monitor HOST=lullabyte-monitor.local
 4. Otherwise deploy stops with an error, lists the candidates, and shows the command to rerun:
 
 ```
-$ make deploy ROLE=camera HOST=lullabyte-cam.local
+$ make deploy ROLE=camera HOST=lullabyte-camera.local
 Several cameras found. Rerun with VIDEO=<path>:
   /dev/v4l/by-id/usb-ELP_USB_Camera-video-index0     ELP USB Camera   MJPG,YUYV
   /dev/v4l/by-id/usb-046d_C925e_1234-video-index0    Logitech C925e   MJPG,YUYV,H264
 
-$ make deploy ROLE=camera HOST=lullabyte-cam.local \
+$ make deploy ROLE=camera HOST=lullabyte-camera.local \
     VIDEO=/dev/v4l/by-id/usb-ELP_USB_Camera-video-index0
 ```
 
@@ -165,6 +165,7 @@ internal/config/          # env-file config
 internal/camera/          # device listing, ffmpeg args and supervisor, throttle logging
 internal/monitor/         # watchdog, screen, alarm tone, mixer/backlight, HTTP API
 web/                      # index.html, app.js, style.css (embedded); app_test.mjs
+android/                  # companion viewer app (Kotlin, libwebrtc), no alarm
 deploy/
   install.sh, install_test.sh, kiosk.sh, lullabyte.env, mediamtx.yml, MEDIAMTX_VERSION
   system/                 # asound.conf, backlight udev rule, journald, watchdog, Wi-Fi
@@ -208,6 +209,6 @@ Targets: CPU average under 70%, no thermal throttling over 30 minutes, at least 
 
 ## Post-v1
 
-- Phone viewing with auth/HTTPS (iOS likely stops audio when locked; may need a PWA or native app).
+- iOS viewing (iOS likely stops audio when locked; may need a native app), and auth/HTTPS for viewers.
 - Camera health API and monitor warning banners (undervoltage, temperature).
 - Remote access via Tailscale, multiple cameras, public repo with curl install.

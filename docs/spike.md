@@ -11,7 +11,7 @@ The software is already written, so most of the spike can run through the real d
 ### 1. Devices
 
 ```
-ssh lullabyte-cam.local
+ssh lullabyte-camera.local
 sudo apt-get install -y v4l-utils alsa-utils
 v4l2-ctl --list-devices
 for d in /dev/v4l/by-id/*-video-index0; do echo "== $d"; v4l2-ctl -d "$d" --list-formats-ext; done
@@ -38,7 +38,7 @@ Copy `/tmp/mic.wav` back (`scp`) and listen.
 ### 3. Deploy and pick the capture format
 
 ```
-make deploy ROLE=camera HOST=lullabyte-cam.local VIDEO=/dev/v4l/by-id/<ELP>-video-index0 AUDIO=C925e
+make deploy ROLE=camera HOST=lullabyte-camera.local VIDEO=/dev/v4l/by-id/<ELP>-video-index0 AUDIO=C925e
 ```
 
 Watch for 2 minutes with `top` (ffmpeg and mediamtx CPU) and `vcgencmd measure_temp`. Then switch to YUYV and compare:
@@ -57,7 +57,7 @@ sudo systemctl restart lullabyte-camera
 
 ### 4. View on a laptop; reload test; A/V sync
 
-Open `http://lullabyte-cam.local:8889/nursery`. Reload the page several times: video should appear within about 2 s each time. If it takes until the next keyframe or never shows, add `-bsf:v dump_extra` to the encoder args in `internal/camera/ffmpeg.go`.
+Open `http://lullabyte-camera.local:8889/nursery`. Reload the page several times: video should appear within about 2 s each time. If it takes until the next keyframe or never shows, add `-bsf:v dump_extra` to the encoder args in `internal/camera/ffmpeg.go`.
 
 Clap in front of the camera and check that sound and picture line up. (`-ts mono2abs` is there for this; if sync is off, try removing it.)
 
