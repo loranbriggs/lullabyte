@@ -80,11 +80,12 @@ async function fakeFetch(url, opts = {}) {
 }
 
 const ctx = vm.createContext({
+  partials: 0,
   document: { body, getElementById: el, addEventListener: (t, fn) => { docListeners[t] = fn; } },
   location: { search: '' },
   performance: { now: () => now },
   setTimeout: (fn, ms) => addTimer(fn, ms, false), clearTimeout: clearTimer,
-  setInterval: (fn, ms) => addTimer(fn, ms, true),
+  setInterval: (fn, ms) => addTimer(fn, ms, true), clearInterval: clearTimer,
   fetch: fakeFetch, URL, URLSearchParams, Math, Number, JSON, console: { warn() {}, log() {} },
   RTCPeerConnection: FakePC,
   MediaStream: class { constructor() { this.tracks = []; } addTrack(t) { this.tracks.push(t); } },
@@ -94,8 +95,9 @@ const ctx = vm.createContext({
     resume() {}
     createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
     createAnalyser() { return { fftSize: 0, connect() {}, getFloatTimeDomainData: (b) => b.fill(0.5) }; }
-    createOscillator() { ctx.oscStarted = true; return { frequency: {}, connect: (g) => g, start() {}, stop() { ctx.oscStarted = false; } }; }
-    createGain() { return { gain: { setValueAtTime() {} }, connect: (d) => d }; }
+    // Each oscillator is one partial of a chime; ctx.partials counts them.
+    createOscillator() { return { frequency: {}, connect: (g) => g, start() { ctx.partials++; }, stop() {} }; }
+    createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (d) => d }; }
   },
 });
 
@@ -247,17 +249,21 @@ await step('backup alarm when the Go server is gone', async () => {
   assert.ok(!classes.has('noserver'), 'not before the stall time');
   await advance(3000);
   assert.ok(classes.has('noserver'));
-  assert.ok(ctx.oscStarted, 'page beeps itself');
+  assert.equal(ctx.partials, 5, 'page chimes itself at once: one bell, five partials');
+  await advance(3600);
+  assert.equal(ctx.partials, 10, 'and again every 3.6 s');
   els.silence.listeners.click();
-  assert.ok(!ctx.oscStarted, 'Silence stops the backup beep');
+  await advance(4000);
+  assert.equal(ctx.partials, 10, 'Silence stops the backup chime');
   assert.ok(classes.has('silenced'));
   await advance(1000);
   assert.match(els['banner-text'].textContent, /Monitor service not responding · Alarm silenced/);
-  assert.ok(!ctx.oscStarted, 'stays silent while the server is still down');
+  assert.equal(ctx.partials, 10, 'stays silent while the server is still down');
   serverUp = true;
   await advance(1000);
   assert.ok(!classes.has('noserver'));
-  assert.ok(!ctx.oscStarted, 'beeping stopped');
+  await advance(4000);
+  assert.equal(ctx.partials, 10, 'chiming stopped');
 });
 
 if (failures) { console.log(failures + ' failed'); process.exit(1); }

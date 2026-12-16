@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,8 +27,33 @@ func TestAlarmWAV(t *testing.T) {
 		t.Errorf("data length %d, file %d", dataLen, len(w))
 	}
 	secs := float64(dataLen) / 2 / toneRate
-	if secs < 2 || secs > 4 {
+	if secs < 3 || secs > 4 {
 		t.Errorf("tone is %.1fs long", secs)
+	}
+	pcm := make([]int16, dataLen/2)
+	if err := binary.Read(bytes.NewReader(w[44:]), binary.LittleEndian, pcm); err != nil {
+		t.Fatal(err)
+	}
+	peakAt := func(from, to float64) float64 {
+		var peak float64
+		for _, s := range pcm[int(from*toneRate):int(to*toneRate)] {
+			peak = max(peak, math.Abs(float64(s))/math.MaxInt16)
+		}
+		return peak
+	}
+	// Soft: well under full scale, so the volume control has headroom, and
+	// not silent. It rings out and leaves a gap before the next strike.
+	if p := peakAt(0, 0.1); p < 0.2 || p > 0.6 {
+		t.Errorf("strike peak %.2f, want 0.2 to 0.6 of full scale", p)
+	}
+	if p := peakAt(1.0, 1.2); p > 0.25 {
+		t.Errorf("still %.2f after 1 s; it should be dying away", p)
+	}
+	if p := peakAt(secs-0.3, secs-0.01); p > 0.001 {
+		t.Errorf("tail is %.4f, want silence before the loop restarts", p)
+	}
+	if pcm[0] != 0 {
+		t.Errorf("starts at %d, want 0 (no click)", pcm[0])
 	}
 }
 

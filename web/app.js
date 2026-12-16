@@ -263,29 +263,45 @@ function renderClock() {
 
 function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
-// If the Go server itself is gone, nothing plays the ALSA tone. Beep from the
+// The alarm chime: a G5 bell with five decaying partials. The Go server plays
+// the same sound (chimeSample in internal/monitor/tone.go); keep them in step.
+const CHIME_BASE = 784;
+const CHIME_PERIOD_MS = 3600;
+// [frequency ratio, peak gain, decay seconds]
+const CHIME_PARTIALS = [[1, 0.55, 2.6], [2, 0.22, 1.8], [2.76, 0.16, 1.3], [5.4, 0.07, 0.7], [8.93, 0.035, 0.35]];
+
+function ring(ctx, dest, t = ctx.currentTime) {
+  const bus = ctx.createGain();
+  bus.gain.value = 0.5;
+  bus.connect(dest);
+  for (const [ratio, amp, decay] of CHIME_PARTIALS) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.value = CHIME_BASE * ratio;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(amp, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    o.connect(g).connect(bus);
+    o.start(t);
+    o.stop(t + decay + 0.05);
+  }
+}
+
+// If the Go server itself is gone, nothing plays the ALSA tone. Chime from the
 // page as a backup.
-let backupOsc = null;
+let backupTimer = null;
 let backupSilenced = false;  // Silence pressed while the server was down
 function backupAlarm(on) {
-  if (!on) backupSilenced = false; // next outage beeps again
+  if (!on) backupSilenced = false; // next outage chimes again
   // Volume 0 (last known) means no alarm sound, like the server's tone.
   on = on && !backupSilenced && !(view && view.volume === 0);
-  if (on && !backupOsc && audioCtx) {
-    backupOsc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    backupOsc.frequency.value = 880;
-    gain.gain.value = 0;
-    const t = audioCtx.currentTime;
-    for (let i = 0; i < 3600; i++) { // an hour of beeps; re-created if needed
-      gain.gain.setValueAtTime(0.6, t + i);
-      gain.gain.setValueAtTime(0, t + i + 0.3);
-    }
-    backupOsc.connect(gain).connect(audioCtx.destination);
-    backupOsc.start();
-  } else if (!on && backupOsc) {
-    backupOsc.stop();
-    backupOsc = null;
+  if (on && backupTimer === null && audioCtx) {
+    ring(audioCtx, audioCtx.destination);
+    backupTimer = setInterval(() => ring(audioCtx, audioCtx.destination), CHIME_PERIOD_MS);
+  } else if (!on && backupTimer !== null) {
+    clearInterval(backupTimer); // a ring already started finishes on its own
+    backupTimer = null;
   }
 }
 

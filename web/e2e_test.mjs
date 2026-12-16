@@ -67,7 +67,7 @@ const snapshot = () => evaluate(`(async () => {
   return { classes: document.body.className, badge: document.getElementById('status').textContent, banner: document.getElementById('banner-text').textContent,
     meter: document.getElementById('meter-fill').style.height, ice: pc ? pc.iceConnectionState : 'none',
     paused: video.paused, muted: video.muted, vw: video.videoWidth, vh: video.videoHeight,
-    view, oscillator: !!backupOsc, ...s };
+    view, oscillator: backupTimer !== null, ...s };
 })()`);
 
 const results = [];

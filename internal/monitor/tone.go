@@ -13,36 +13,48 @@ import (
 
 const toneRate = 48000
 
-// AlarmWAV returns a two-tone alarm (880 Hz / 660 Hz beeps, about 3 s long)
-// as a 16-bit mono WAV. It's generated rather than stored so the repo holds no
-// binary assets.
-func AlarmWAV() []byte {
-	var pcm []int16
-	seg := func(freq float64, d time.Duration) {
-		n := int(d.Seconds() * toneRate)
-		fade := toneRate / 200 // 5 ms to avoid clicks
-		for i := 0; i < n; i++ {
-			if freq == 0 {
-				pcm = append(pcm, 0)
-				continue
-			}
-			x := 2 * math.Pi * freq * float64(i) / toneRate
-			// A little third harmonic makes it cut through on small speakers.
-			v := 0.75*math.Sin(x) + 0.2*math.Sin(3*x)
-			env := 1.0
-			if i < fade {
-				env = float64(i) / float64(fade)
-			} else if n-i < fade {
-				env = float64(n-i) / float64(fade)
-			}
-			pcm = append(pcm, int16(v*env*math.MaxInt16*0.9))
+// The alarm is a soft bell: a G5 strike with five decaying sine partials,
+// repeating every chimePeriod. web/app.js plays the same chime as the page's
+// backup, so keep the two in step.
+const (
+	chimeBase   = 784.0 // G5, Hz
+	chimeGain   = 0.5   // overall level; a bell's partials add up to about 1
+	chimeAttack = 0.006 // seconds to reach each partial's peak
+	chimeFloor  = 0.0001
+	chimePeriod = 3600 * time.Millisecond
+)
+
+// {frequency ratio, peak gain, decay seconds}
+var chimePartials = [][3]float64{{1, 0.55, 2.6}, {2, 0.22, 1.8}, {2.76, 0.16, 1.3}, {5.4, 0.07, 0.7}, {8.93, 0.035, 0.35}}
+
+// chimeSample is the bell at t seconds after the strike. Each partial's gain
+// ramps exponentially up to its peak and back down, like WebAudio's
+// exponentialRampToValueAtTime.
+func chimeSample(t float64) float64 {
+	var v float64
+	for _, p := range chimePartials {
+		ratio, amp, decay := p[0], p[1], p[2]
+		var g float64
+		switch {
+		case t < 0 || t >= decay:
+			continue
+		case t < chimeAttack:
+			g = chimeFloor * math.Pow(amp/chimeFloor, t/chimeAttack)
+		default:
+			g = amp * math.Pow(chimeFloor/amp, (t-chimeAttack)/(decay-chimeAttack))
 		}
+		v += g * math.Sin(2*math.Pi*chimeBase*ratio*t)
 	}
-	for range 3 {
-		seg(880, 200*time.Millisecond)
-		seg(0, 80*time.Millisecond)
-		seg(660, 200*time.Millisecond)
-		seg(0, 520*time.Millisecond)
+	return v * chimeGain
+}
+
+// AlarmWAV returns one chime followed by silence, chimePeriod long, as a
+// 16-bit mono WAV. Tone repeats it. It's generated rather than stored so the
+// repo holds no binary assets.
+func AlarmWAV() []byte {
+	pcm := make([]int16, int(chimePeriod.Seconds()*toneRate))
+	for i := range pcm {
+		pcm[i] = int16(chimeSample(float64(i)/toneRate) * math.MaxInt16)
 	}
 
 	var b bytes.Buffer
